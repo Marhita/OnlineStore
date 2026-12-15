@@ -21,56 +21,11 @@ class Program
                     break;
 
                 case "2":
-                    Console.Write("Введіть ціну товару: ");
-                    if (!double.TryParse(Console.ReadLine(), out double price)
-                        || !double.IsFinite(price) || price <= 0)
-                    {
-                        Console.WriteLine("Некоректна ціна!");
-                        break;
-                    }
-
-                    Console.Write("Введіть кількість товару: ");
-                    if (!int.TryParse(Console.ReadLine(), out int quantity)
-                        || quantity <= 0)
-                    {
-                        Console.WriteLine("Некоректна кількість!");
-                        break;
-                    }
-
-                    Console.Write("Введіть знижку (%): ");
-                    if (!double.TryParse(Console.ReadLine(), out double discount)
-                        || !double.IsFinite(discount)
-                        || discount < 0 || discount > 100)
-                    {
-                        Console.WriteLine("Некоректна знижка!");
-                        break;
-                    }
-
-                    double total = price * quantity * (1 - discount / 100);
-                    Console.WriteLine($"Загальна вартість: {total:F2} грн");
+                    ShowCost();
                     break;
 
                 case "3":
-                    Console.Write("Введіть ціну товару: ");
-                    if (!double.TryParse(Console.ReadLine(), out double tablePrice)
-                        || !double.IsFinite(tablePrice) || tablePrice <= 0)
-                    {
-                        Console.WriteLine("Некоректна ціна!");
-                        break;
-                    }
-
-                    Console.WriteLine("--------------------------------------------");
-                    Console.WriteLine("Кількість | Без знижки | Знижка 10%");
-                    Console.WriteLine("--------------------------------------------");
-
-                    for (int i = 1; i <= 10; i++)
-                    {
-                        double cost = tablePrice * i;
-                        double discounted = cost * 0.9;
-                        Console.WriteLine($"{i,9} | {cost,10:F2} | {discounted,10:F2}");
-                    }
-
-                    Console.WriteLine("--------------------------------------------");
+                    ShowPriceTable();
                     break;
 
                 case "0":
@@ -87,6 +42,69 @@ class Program
                 Pause();
             }
         }
+    }
+
+    static double CalculateCost(double price, int quantity, double discount)
+    {
+        return price * quantity * (1 - discount / 100);
+    }
+
+    static void ShowCost()
+    {
+        Console.Write("Введіть ціну товару: ");
+        if (!double.TryParse(Console.ReadLine(), out double price)
+            || !double.IsFinite(price) || price <= 0)
+        {
+            Console.WriteLine("Некоректна ціна!");
+            return;
+        }
+
+        Console.Write("Введіть кількість товару: ");
+        if (!int.TryParse(Console.ReadLine(), out int quantity) || quantity <= 0)
+        {
+            Console.WriteLine("Некоректна кількість!");
+            return;
+        }
+
+        Console.Write("Введіть знижку (%): ");
+        if (!double.TryParse(Console.ReadLine(), out double discount)
+            || !double.IsFinite(discount) || discount < 0 || discount > 100)
+        {
+            Console.WriteLine("Некоректна знижка!");
+            return;
+        }
+
+        double total = CalculateCost(price, quantity, discount);
+        Console.WriteLine($"Загальна вартість: {total:F2} грн");
+    }
+
+    static void ShowPriceTable()
+    {
+        Console.Write("Введіть ціну товару: ");
+        if (!double.TryParse(Console.ReadLine(), out double price)
+            || !double.IsFinite(price) || price <= 0)
+        {
+            Console.WriteLine("Некоректна ціна!");
+            return;
+        }
+
+        PrintPriceTable(price, 10, 10);
+    }
+
+    static void PrintPriceTable(double price, int maxQuantity, double discount)
+    {
+        Console.WriteLine("--------------------------------------------");
+        Console.WriteLine($"Кількість | Без знижки | Знижка {discount}%");
+        Console.WriteLine("--------------------------------------------");
+
+        for (int i = 1; i <= maxQuantity; i++)
+        {
+            double cost = CalculateCost(price, i, 0);
+            double discounted = CalculateCost(price, i, discount);
+            Console.WriteLine($"{i,9} | {cost,10:F2} | {discounted,10:F2}");
+        }
+
+        Console.WriteLine("--------------------------------------------");
     }
 
     static void ShowMenu()
