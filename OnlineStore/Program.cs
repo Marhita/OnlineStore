@@ -45,6 +45,10 @@ class Program
                     SearchProducts();
                     break;
 
+                case "4":
+                    EditProduct();
+                    break;
+
                 case "12":
                     ShowPriceTable();
                     break;
@@ -179,6 +183,76 @@ class Program
         for (int i = 0; i < count; i++)
             if (ids[i] == id) return i;
         return -1;
+    }
+
+    static void EditProduct()
+    {
+        if (count == 0)
+        {
+            Console.WriteLine("Сховище товарів порожнє.");
+            return;
+        }
+
+        int id = ReadInt("Введіть ID товару: ", 1, int.MaxValue);
+        int index = FindIndexById(ids, count, id);
+        if (index < 0)
+        {
+            Console.WriteLine("Товар із таким ID не знайдено.");
+            return;
+        }
+
+        PrintProductHeader();
+        PrintProductRow(index);
+        Console.WriteLine("Введіть нові значення всіх полів товару. ID не змінюється.");
+
+        string article;
+        while (true)
+        {
+            article = ReadText("Артикул: ", 20);
+            bool duplicate = false;
+            for (int i = 0; i < count; i++)
+            {
+                if (i != index && string.Equals(articles[i], article,
+                    StringComparison.OrdinalIgnoreCase))
+                {
+                    duplicate = true;
+                    break;
+                }
+            }
+            if (!duplicate) break;
+            Console.WriteLine("Інший товар уже має такий артикул.");
+        }
+
+        string name = ReadText("Назва товару: ", 60);
+        int category = ReadInt("Код категорії: ", 1, int.MaxValue);
+        double price = ReadDouble("Ціна, грн: ", 0.01, 1000000);
+        double discount = ReadDouble("Знижка, %: ", 0, 100);
+        string stock = ReadInt("Залишок, шт.: ", 0, 100000)
+            .ToString(CultureInfo.InvariantCulture);
+        int rating = ReadInt("Рейтинг (1–5): ", 1, 5);
+        bool available;
+        while (true)
+        {
+            available = ReadYesNo("Є в наявності (так/ні): ");
+            if (available == (stock != "0")) break;
+            Console.WriteLine("Наявність має відповідати залишку на складі.");
+        }
+
+        if (!ReadYesNo("Зберегти зміни (так/ні)? "))
+        {
+            Console.WriteLine("Редагування скасовано.");
+            return;
+        }
+
+        articles[index] = article;
+        names[index] = name;
+        categoryIds[index] = category;
+        prices[index] = price;
+        discounts[index] = discount;
+        stocks[index] = stock;
+        ratings[index] = rating;
+        inStock[index] = available;
+        Console.WriteLine($"Товар №{id} оновлено.");
     }
 
     static void SearchProducts()
@@ -540,6 +614,7 @@ class Program
         Console.WriteLine("1 - Показати всі товари");
         Console.WriteLine("2 - Додати товар");
         Console.WriteLine("3 - Пошук товарів");
+        Console.WriteLine("4 - Редагувати товар за ID");
         Console.WriteLine("7 - Статистика цін");
         Console.WriteLine("8 - Дослід: передавання аргументів");
         Console.WriteLine("9 - Про програму");
