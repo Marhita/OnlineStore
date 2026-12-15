@@ -1,5 +1,6 @@
 using System;
 using System.Text;
+using System.Globalization;
 
 namespace OnlineStore;
 
@@ -49,30 +50,43 @@ class Program
         return price * quantity * (1 - discount / 100);
     }
 
+    static double ReadDouble(string prompt, double min, double max)
+    {
+        while (true)
+        {
+            Console.Write(prompt);
+            string input = (Console.ReadLine() ?? "").Trim().Replace(',', '.');
+            if (double.TryParse(input, NumberStyles.Float,
+                CultureInfo.InvariantCulture, out double value)
+                && double.IsFinite(value) && value >= min && value <= max)
+            {
+                return value;
+            }
+
+            Console.WriteLine($"Введіть число від {min} до {max}.");
+        }
+    }
+
+    static int ReadInt(string prompt, int min, int max)
+    {
+        while (true)
+        {
+            Console.Write(prompt);
+            if (int.TryParse(Console.ReadLine(), out int value)
+                && value >= min && value <= max)
+            {
+                return value;
+            }
+
+            Console.WriteLine($"Введіть ціле число від {min} до {max}.");
+        }
+    }
+
     static void ShowCost()
     {
-        Console.Write("Введіть ціну товару: ");
-        if (!double.TryParse(Console.ReadLine(), out double price)
-            || !double.IsFinite(price) || price <= 0)
-        {
-            Console.WriteLine("Некоректна ціна!");
-            return;
-        }
-
-        Console.Write("Введіть кількість товару: ");
-        if (!int.TryParse(Console.ReadLine(), out int quantity) || quantity <= 0)
-        {
-            Console.WriteLine("Некоректна кількість!");
-            return;
-        }
-
-        Console.Write("Введіть знижку (%): ");
-        if (!double.TryParse(Console.ReadLine(), out double discount)
-            || !double.IsFinite(discount) || discount < 0 || discount > 100)
-        {
-            Console.WriteLine("Некоректна знижка!");
-            return;
-        }
+        double price = ReadDouble("Введіть ціну товару: ", 0.01, 1000000);
+        int quantity = ReadInt("Введіть кількість товару: ", 1, 100000);
+        double discount = ReadDouble("Введіть знижку (%): ", 0, 100);
 
         double total = CalculateCost(price, quantity, discount);
         Console.WriteLine($"Загальна вартість: {total:F2} грн");
@@ -80,14 +94,7 @@ class Program
 
     static void ShowPriceTable()
     {
-        Console.Write("Введіть ціну товару: ");
-        if (!double.TryParse(Console.ReadLine(), out double price)
-            || !double.IsFinite(price) || price <= 0)
-        {
-            Console.WriteLine("Некоректна ціна!");
-            return;
-        }
-
+        double price = ReadDouble("Введіть ціну товару: ", 0.01, 1000000);
         PrintPriceTable(price, 10, 10);
     }
 
