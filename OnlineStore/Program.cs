@@ -34,7 +34,7 @@ class Program
             switch (Console.ReadLine())
             {
                 case "1":
-                    ShowStorageStatus();
+                    ShowAllProducts();
                     break;
 
                 case "2":
@@ -71,6 +71,10 @@ class Program
 
                 case "10":
                     ShowCost();
+                    break;
+
+                case "11":
+                    SeedSampleProducts();
                     break;
 
                 case "0":
@@ -164,6 +168,91 @@ class Program
         count++;
         nextId++;
         Console.WriteLine($"Додано товар №{ids[count - 1]}.");
+    }
+
+    static void ShowAllProducts()
+    {
+        ShowStorageStatus();
+        if (count == 0)
+        {
+            Console.WriteLine("Сховище товарів порожнє.");
+            return;
+        }
+
+        PrintProductHeader();
+        for (int i = 0; i < count; i++)
+        {
+            PrintProductRow(i);
+        }
+        Console.WriteLine(new string('-', 107));
+        Console.WriteLine($"Товарів зі знижкою: {CountDiscountedProducts(discounts, count)}");
+        Console.WriteLine($"Загальна вартість складу без знижок: {CalculateStockValue(prices, discounts, stocks, count, false):F2} грн");
+        Console.WriteLine($"Загальна вартість складу зі знижками: {CalculateStockValue(prices, discounts, stocks, count, true):F2} грн");
+    }
+
+    static int CountDiscountedProducts(double[] discounts, int count)
+    {
+        int result = 0;
+        for (int i = 0; i < count; i++)
+            if (discounts[i] > 0) result++;
+        return result;
+    }
+
+    static double CalculateStockValue(double[] prices, double[] discounts,
+        string[] stocks, int count, bool applyDiscount)
+    {
+        double total = 0;
+        for (int i = 0; i < count; i++)
+        {
+            if (int.TryParse(stocks[i], NumberStyles.None,
+                CultureInfo.InvariantCulture, out int quantity) && quantity >= 0)
+                total += CalculateCost(prices[i], quantity, applyDiscount ? discounts[i] : 0);
+        }
+        return total;
+    }
+
+    static void SeedSampleProducts()
+    {
+        string[] sampleArticles = { "EL-001", "EL-002", "EL-003", "BK-001", "HM-001", "HM-002" };
+        string[] sampleNames = { "Навушники", "Клавіатура", "Миша", "Блокнот", "Настільна лампа", "Чашка" };
+        int[] sampleCategories = { 1, 1, 1, 2, 3, 3 };
+        double[] samplePrices = { 1200, 850, 450, 100, 750, 200 };
+        double[] sampleDiscounts = { 10, 0, 15, 0, 20, 5 };
+        int[] sampleStocks = { 5, 8, 0, 20, 4, 10 };
+        int[] sampleRatings = { 5, 4, 4, 5, 5, 4 };
+
+        int added = 0;
+        for (int i = 0; i < sampleArticles.Length && count < Capacity; i++)
+        {
+            if (ArticleExists(sampleArticles[i])) continue;
+            ids[count] = nextId++;
+            articles[count] = sampleArticles[i];
+            names[count] = sampleNames[i];
+            categoryIds[count] = sampleCategories[i];
+            prices[count] = samplePrices[i];
+            discounts[count] = sampleDiscounts[i];
+            stocks[count] = sampleStocks[i].ToString(CultureInfo.InvariantCulture);
+            ratings[count] = sampleRatings[i];
+            inStock[count] = sampleStocks[i] > 0;
+            count++;
+            added++;
+        }
+        Console.WriteLine($"Додано тестових товарів: {added}. Наявні артикули не дублюються.");
+        ShowStorageStatus();
+    }
+
+    static void PrintProductHeader()
+    {
+        Console.WriteLine($"{"ID",4} | {"Артикул",12} | {"Назва",20} | {"Кат.",10} | {"Ціна, грн",10} | {"Знижка",7} | {"Залишок",7} | {"Рейтинг",7} | {"Наявн.",6}");
+        Console.WriteLine(new string('-', 107));
+    }
+
+    static void PrintProductRow(int i)
+    {
+        string article = articles[i].Length > 12 ? articles[i].Substring(0, 9) + "..." : articles[i];
+        string name = names[i].Length > 20 ? names[i].Substring(0, 17) + "..." : names[i];
+        string available = inStock[i] ? "так" : "ні";
+        Console.WriteLine($"{ids[i],4} | {article,12} | {name,-20} | {categoryIds[i],10} | {prices[i],10:F2} | {discounts[i],6:F1}% | {stocks[i],7} | {ratings[i],7} | {available,6}");
     }
 
     static void ShowStorageStatus()
@@ -369,7 +458,7 @@ class Program
     {
         Console.Clear();
         Console.WriteLine("=== Інтернет-магазин ===");
-        Console.WriteLine("1 - Стан сховища товарів");
+        Console.WriteLine("1 - Показати всі товари");
         Console.WriteLine("2 - Додати товар");
         Console.WriteLine("3 - Таблиця цін");
         Console.WriteLine("4 - Додати ціну товару до масиву");
@@ -379,6 +468,7 @@ class Program
         Console.WriteLine("8 - Дослід: передавання аргументів");
         Console.WriteLine("9 - Про програму");
         Console.WriteLine("10 - Розрахунок вартості товару");
+        Console.WriteLine("11 - Додати тестові товари");
         Console.WriteLine("0 - Вихід");
         Console.Write("Оберіть пункт: ");
     }
