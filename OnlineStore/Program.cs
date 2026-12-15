@@ -34,7 +34,7 @@ class Program
             switch (Console.ReadLine())
             {
                 case "1":
-                    ShowStorageStatus();
+                    ShowAllProducts();
                     break;
 
                 case "2":
@@ -164,6 +164,37 @@ class Program
         count++;
         nextId++;
         Console.WriteLine($"Додано товар №{ids[count - 1]}.");
+    }
+
+    static void ShowAllProducts()
+    {
+        ShowStorageStatus();
+        if (count == 0)
+        {
+            Console.WriteLine("Сховище товарів порожнє.");
+            return;
+        }
+
+        PrintProductHeader();
+        for (int i = 0; i < count; i++)
+        {
+            PrintProductRow(i);
+        }
+        Console.WriteLine(new string('-', 107));
+    }
+
+    static void PrintProductHeader()
+    {
+        Console.WriteLine($"{"ID",4} | {"Артикул",12} | {"Назва",20} | {"Кат.",10} | {"Ціна, грн",10} | {"Знижка",7} | {"Залишок",7} | {"Рейтинг",7} | {"Наявн.",6}");
+        Console.WriteLine(new string('-', 107));
+    }
+
+    static void PrintProductRow(int i)
+    {
+        string article = articles[i].Length > 12 ? articles[i].Substring(0, 9) + "..." : articles[i];
+        string name = names[i].Length > 20 ? names[i].Substring(0, 17) + "..." : names[i];
+        string available = inStock[i] ? "так" : "ні";
+        Console.WriteLine($"{ids[i],4} | {article,12} | {name,-20} | {categoryIds[i],10} | {prices[i],10:F2} | {discounts[i],6:F1}% | {stocks[i],7} | {ratings[i],7} | {available,6}");
     }
 
     static void ShowStorageStatus()
@@ -369,7 +400,7 @@ class Program
     {
         Console.Clear();
         Console.WriteLine("=== Інтернет-магазин ===");
-        Console.WriteLine("1 - Стан сховища товарів");
+        Console.WriteLine("1 - Показати всі товари");
         Console.WriteLine("2 - Додати товар");
         Console.WriteLine("3 - Таблиця цін");
         Console.WriteLine("4 - Додати ціну товару до масиву");
