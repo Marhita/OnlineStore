@@ -48,6 +48,10 @@ class Program
                     ShowStatistics(productPrices, count);
                     break;
 
+                case "8":
+                    RunTypeExperiment(productPrices, count);
+                    break;
+
                 case "0":
                     running = false;
                     break;
@@ -147,6 +151,48 @@ class Program
         Console.WriteLine($"Середня ціна: {average:F2} грн");
     }
 
+    static void ChangeValue(int number)
+    {
+        number += 10;
+        Console.WriteLine($"У методі без ref: {number}");
+    }
+
+    static void ChangeByRef(ref int number)
+    {
+        number += 10;
+    }
+
+    static void ChangeArrayElement(double[] values)
+    {
+        values[0] += 10;
+    }
+
+    static void ReplaceLocalArray(double[] values)
+    {
+        values = new double[] { 999 };
+        Console.WriteLine($"У методі після заміни масиву: {values[0]:F2}");
+    }
+
+    static void RunTypeExperiment(double[] prices, int count)
+    {
+        int number = 15;
+        Console.WriteLine($"Початкове число: {number}");
+        ChangeValue(number);
+        Console.WriteLine($"Після виклику без ref: {number}");
+        ChangeByRef(ref number);
+        Console.WriteLine($"Після виклику з ref: {number}");
+
+        // Окремий тестовий масив: ціни магазину не змінюються.
+        double[] demo = { count > 0 ? prices[0] : 100.0, 200.0 };
+        Console.WriteLine($"\nПерший елемент до виклику: {demo[0]:F2}");
+        ChangeArrayElement(demo);
+        Console.WriteLine($"Після зміни елемента: {demo[0]:F2}");
+        ReplaceLocalArray(demo);
+        Console.WriteLine($"Після заміни локального посилання: {demo[0]:F2}");
+        Console.WriteLine("Висновок: значення int копіюється, ref змінює аргумент,");
+        Console.WriteLine("а копія посилання на масив дозволяє змінювати його елементи.");
+    }
+
     static double CalculateCost(double price, int quantity, double discount)
     {
         return price * quantity * (1 - discount / 100);
@@ -227,6 +273,7 @@ class Program
         Console.WriteLine("5 - Показати масив цін");
         Console.WriteLine("6 - Видалити ціну з масиву");
         Console.WriteLine("7 - Статистика цін");
+        Console.WriteLine("8 - Дослід: передавання аргументів");
         Console.WriteLine("0 - Вихід");
         Console.Write("Оберіть пункт: ");
     }
