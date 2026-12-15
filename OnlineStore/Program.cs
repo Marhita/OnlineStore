@@ -49,6 +49,14 @@ class Program
                     EditProduct();
                     break;
 
+                case "5":
+                    DeleteProduct();
+                    break;
+
+                case "6":
+                    ShowProductSummary();
+                    break;
+
                 case "12":
                     ShowPriceTable();
                     break;
@@ -203,17 +211,15 @@ class Program
 
         PrintProductHeader();
         PrintProductRow(index);
-        Console.WriteLine("Введіть нові значення всіх полів товару. ID не змінюється.");
-
+        Console.WriteLine("Порожній Enter залишає поле без змін. ID не змінюється.");
         string article;
         while (true)
         {
-            article = ReadText("Артикул: ", 20);
+            article = ReadEditedText("Артикул", articles[index], 20);
             bool duplicate = false;
             for (int i = 0; i < count; i++)
             {
-                if (i != index && string.Equals(articles[i], article,
-                    StringComparison.OrdinalIgnoreCase))
+                if (i != index && string.Equals(articles[i], article, StringComparison.OrdinalIgnoreCase))
                 {
                     duplicate = true;
                     break;
@@ -222,19 +228,23 @@ class Program
             if (!duplicate) break;
             Console.WriteLine("Інший товар уже має такий артикул.");
         }
-
-        string name = ReadText("Назва товару: ", 60);
-        int category = ReadInt("Код категорії: ", 1, int.MaxValue);
-        double price = ReadDouble("Ціна, грн: ", 0.01, 1000000);
-        double discount = ReadDouble("Знижка, %: ", 0, 100);
-        string stock = ReadInt("Залишок, шт.: ", 0, 100000)
-            .ToString(CultureInfo.InvariantCulture);
-        int rating = ReadInt("Рейтинг (1–5): ", 1, 5);
+        string name = ReadEditedText("Назва товару", names[index], 60);
+        int category = ReadEditedInt("Код категорії", categoryIds[index], 1, int.MaxValue);
+        double price = ReadEditedDouble("Ціна, грн", prices[index], 0.01, 1000000);
+        double discount = ReadEditedDouble("Знижка, %", discounts[index], 0, 100);
+        int quantity = ReadEditedInt("Залишок, шт.", int.Parse(stocks[index], CultureInfo.InvariantCulture), 0, 100000);
+        string stock = quantity.ToString(CultureInfo.InvariantCulture);
+        int rating = ReadEditedInt("Рейтинг (1–5)", ratings[index], 1, 5);
         bool available;
         while (true)
         {
-            available = ReadYesNo("Є в наявності (так/ні): ");
-            if (available == (stock != "0")) break;
+            Console.Write($"Є в наявності [{(inStock[index] ? "так" : "ні")}]: ");
+            string answer = (Console.ReadLine() ?? "").Trim().ToLowerInvariant();
+            if (answer == "") available = inStock[index];
+            else if (answer == "так" || answer == "т") available = true;
+            else if (answer == "ні" || answer == "н") available = false;
+            else { Console.WriteLine("Введіть так або ні."); continue; }
+            if (available == (quantity > 0)) break;
             Console.WriteLine("Наявність має відповідати залишку на складі.");
         }
 
@@ -253,6 +263,143 @@ class Program
         ratings[index] = rating;
         inStock[index] = available;
         Console.WriteLine($"Товар №{id} оновлено.");
+    }
+
+    static string ReadEditedText(string label, string previous, int maxLength)
+    {
+        while (true)
+        {
+            Console.Write($"{label} [{previous}]: ");
+            string input = (Console.ReadLine() ?? "").Trim();
+            if (input.Length == 0) return previous;
+            if (input.Length <= maxLength && !input.Contains(';')) return input;
+            Console.WriteLine($"Максимум {maxLength} символів, без крапки з комою.");
+        }
+    }
+
+    static int ReadEditedInt(string label, int previous, int min, int max)
+    {
+        while (true)
+        {
+            Console.Write($"{label} [{previous}]: ");
+            string input = (Console.ReadLine() ?? "").Trim();
+            if (input.Length == 0) return previous;
+            if (int.TryParse(input, out int value) && value >= min && value <= max) return value;
+            Console.WriteLine($"Введіть ціле число від {min} до {max}.");
+        }
+    }
+
+    static double ReadEditedDouble(string label, double previous, double min, double max)
+    {
+        while (true)
+        {
+            Console.Write($"{label} [{previous}]: ");
+            string input = (Console.ReadLine() ?? "").Trim().Replace(',', '.');
+            if (input.Length == 0) return previous;
+            if (double.TryParse(input, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
+                && double.IsFinite(value) && value >= min && value <= max) return value;
+            Console.WriteLine($"Введіть число від {min} до {max}.");
+        }
+    }
+
+    static void DeleteProduct()
+    {
+        if (count == 0)
+        {
+            Console.WriteLine("Сховище порожнє, видаляти нічого.");
+            return;
+        }
+        int id = ReadInt("ID товару для видалення: ", 1, int.MaxValue);
+        int index = FindIndexById(ids, count, id);
+        if (index < 0)
+        {
+            Console.WriteLine("Товар із таким ID не знайдено.");
+            return;
+        }
+        PrintProductHeader();
+        PrintProductRow(index);
+        if (!ReadYesNo($"Видалити товар №{id} (так/ні)? "))
+        {
+            Console.WriteLine("Видалення скасовано.");
+            return;
+        }
+        RemoveProductAt(index);
+        Console.WriteLine($"Товар №{id} видалено. Залишилося записів: {count}.");
+    }
+
+    static void RemoveProductAt(int index)
+    {
+        // Зсуваємо всі поля разом, щоб не порушити відповідність записів.
+        for (int i = index; i < count - 1; i++)
+        {
+            ids[i] = ids[i + 1];
+            articles[i] = articles[i + 1];
+            names[i] = names[i + 1];
+            categoryIds[i] = categoryIds[i + 1];
+            prices[i] = prices[i + 1];
+            discounts[i] = discounts[i + 1];
+            stocks[i] = stocks[i + 1];
+            ratings[i] = ratings[i + 1];
+            inStock[i] = inStock[i + 1];
+        }
+        count--;
+        ids[count] = 0;
+        articles[count] = names[count] = stocks[count] = "";
+        categoryIds[count] = ratings[count] = 0;
+        prices[count] = discounts[count] = 0;
+        inStock[count] = false;
+        // nextId не зменшується: номери видалених записів не використовуємо повторно.
+    }
+
+    static bool CalculateProductSummary(int[] ids, double[] prices, double[] discounts,
+        string[] stocks, int count, out int discountedCount, out double total,
+        out double discountedTotal, out double min, out int minId,
+        out double max, out int maxId, out double average)
+    {
+        discountedCount = minId = maxId = 0;
+        total = discountedTotal = min = max = average = 0;
+        if (count == 0) return false;
+        min = max = prices[0];
+        minId = maxId = ids[0];
+        double sumPrices = 0;
+        for (int i = 0; i < count; i++)
+        {
+            double price = prices[i];
+            if (discounts[i] > 0) discountedCount++;
+            int quantity = int.Parse(stocks[i], CultureInfo.InvariantCulture);
+            total += CalculateCost(price, quantity, 0);
+            discountedTotal += CalculateCost(price, quantity, discounts[i]);
+            sumPrices += price;
+            if (price < min) { min = price; minId = ids[i]; }
+            if (price > max) { max = price; maxId = ids[i]; }
+        }
+        average = sumPrices / count;
+        return true;
+    }
+
+    static void ShowProductSummary()
+    {
+        if (!CalculateProductSummary(ids, prices, discounts, stocks, count,
+            out int discountedCount, out double total, out double discountedTotal,
+            out double min, out int minId, out double max, out int maxId, out double average))
+        {
+            Console.WriteLine("Сховище порожнє. Підсумки відсутні.");
+            return;
+        }
+        Console.WriteLine($"Кількість записів: {count}");
+        Console.WriteLine($"Товарів зі знижкою: {discountedCount}");
+        Console.WriteLine($"Вартість складу без знижок: {total:F2} грн");
+        Console.WriteLine($"Вартість складу зі знижками: {discountedTotal:F2} грн");
+        Console.WriteLine($"Мінімальна ціна: {min:F2} грн (ID {minId})");
+        Console.WriteLine($"Максимальна ціна: {max:F2} грн (ID {maxId})");
+        Console.WriteLine($"Середня ціна: {average:F2} грн");
+        if (discountedCount > 0)
+        {
+            Console.WriteLine("Товари зі знижкою:");
+            PrintProductHeader();
+            for (int i = 0; i < count; i++)
+                if (discounts[i] > 0) PrintProductRow(i);
+        }
     }
 
     static void SearchProducts()
@@ -615,6 +762,8 @@ class Program
         Console.WriteLine("2 - Додати товар");
         Console.WriteLine("3 - Пошук товарів");
         Console.WriteLine("4 - Редагувати товар за ID");
+        Console.WriteLine("5 - Видалити товар за ID");
+        Console.WriteLine("6 - Підсумки товарів");
         Console.WriteLine("7 - Статистика цін");
         Console.WriteLine("8 - Дослід: передавання аргументів");
         Console.WriteLine("9 - Про програму");
