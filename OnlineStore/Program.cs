@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Text;
 
 namespace OnlineStore;
@@ -8,27 +8,18 @@ class Program
     static void Main()
     {
         Console.OutputEncoding = Encoding.UTF8;
-
         bool running = true;
 
         while (running)
         {
-            Console.Clear();
-
-            Console.WriteLine("=== Інтернет-магазин ===");
-            Console.WriteLine("1 - Про програму");
-            Console.WriteLine("2 - Розрахунок вартості товару");
-            Console.WriteLine("3 - Таблиця цін");
-            Console.WriteLine("0 - Вихід");
-            Console.Write("Оберіть пункт: ");
+            ShowMenu();
 
             switch (Console.ReadLine())
             {
                 case "1":
-                    Console.WriteLine("Інтернет-магазин");
+                    ShowAbout();
                     break;
 
-              
                 case "2":
                     Console.Write("Введіть ціну товару: ");
                     if (!double.TryParse(Console.ReadLine(), out double price)
@@ -56,14 +47,11 @@ class Program
                     }
 
                     double total = price * quantity * (1 - discount / 100);
-
                     Console.WriteLine($"Загальна вартість: {total:F2} грн");
                     break;
 
-                
                 case "3":
                     Console.Write("Введіть ціну товару: ");
-
                     if (!double.TryParse(Console.ReadLine(), out double tablePrice)
                         || !double.IsFinite(tablePrice) || tablePrice <= 0)
                     {
@@ -79,13 +67,11 @@ class Program
                     {
                         double cost = tablePrice * i;
                         double discounted = cost * 0.9;
-
                         Console.WriteLine($"{i,9} | {cost,10:F2} | {discounted,10:F2}");
                     }
 
                     Console.WriteLine("--------------------------------------------");
                     break;
-
 
                 case "0":
                     running = false;
@@ -98,9 +84,33 @@ class Program
 
             if (running)
             {
-                Console.WriteLine("Натисніть Enter...");
-                Console.ReadLine();
+                Pause();
             }
         }
+    }
+
+    static void ShowMenu()
+    {
+        Console.Clear();
+        Console.WriteLine("=== Інтернет-магазин ===");
+        Console.WriteLine("1 - Про програму");
+        Console.WriteLine("2 - Розрахунок вартості товару");
+        Console.WriteLine("3 - Таблиця цін");
+        Console.WriteLine("0 - Вихід");
+        Console.Write("Оберіть пункт: ");
+    }
+
+    static void ShowAbout()
+    {
+        Console.WriteLine("Варіант №14 - Інтернет-магазин");
+        Console.WriteLine("Виконав: Маргіта Олександр");
+        Console.WriteLine("Група: КН-21");
+        Console.WriteLine("Програма для обліку товарів та їх вартості.");
+    }
+
+    static void Pause()
+    {
+        Console.WriteLine("Натисніть Enter...");
+        Console.ReadLine();
     }
 }
