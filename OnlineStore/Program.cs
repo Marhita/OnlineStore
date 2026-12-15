@@ -40,6 +40,14 @@ class Program
                     ShowPrices(productPrices, count);
                     break;
 
+                case "6":
+                    RemovePrice(productPrices, ref count);
+                    break;
+
+                case "7":
+                    ShowStatistics(productPrices, count);
+                    break;
+
                 case "0":
                     running = false;
                     break;
@@ -84,6 +92,59 @@ class Program
         {
             Console.WriteLine($"{i + 1,5} | {prices[i],14:F2}");
         }
+    }
+
+    static void RemovePrice(double[] prices, ref int count)
+    {
+        if (count == 0)
+        {
+            Console.WriteLine("Масив порожній, видаляти нічого.");
+            return;
+        }
+
+        ShowPrices(prices, count);
+        int index = ReadInt("Номер ціни для видалення: ", 1, count) - 1;
+        for (int i = index; i < count - 1; i++)
+        {
+            prices[i] = prices[i + 1];
+        }
+        count--;
+        prices[count] = 0;
+        Console.WriteLine($"Ціну видалено. Кількість записів: {count}");
+    }
+
+    static bool CalculateStatistics(double[] prices, int count,
+        out double min, out double max, out double sum, out double average)
+    {
+        min = max = sum = average = 0;
+        if (count == 0) return false;
+
+        min = max = prices[0];
+        for (int i = 0; i < count; i++)
+        {
+            double price = prices[i];
+            if (price < min) min = price;
+            if (price > max) max = price;
+            sum += price;
+        }
+        average = sum / count;
+        return true;
+    }
+
+    static void ShowStatistics(double[] prices, int count)
+    {
+        if (!CalculateStatistics(prices, count, out double min, out double max,
+            out double sum, out double average))
+        {
+            Console.WriteLine("Масив порожній, статистика відсутня.");
+            return;
+        }
+
+        Console.WriteLine($"Кількість: {count}");
+        Console.WriteLine($"Мінімальна ціна: {min:F2} грн");
+        Console.WriteLine($"Максимальна ціна: {max:F2} грн");
+        Console.WriteLine($"Сума цін: {sum:F2} грн");
+        Console.WriteLine($"Середня ціна: {average:F2} грн");
     }
 
     static double CalculateCost(double price, int quantity, double discount)
@@ -164,6 +225,8 @@ class Program
         Console.WriteLine("3 - Таблиця цін");
         Console.WriteLine("4 - Додати ціну товару до масиву");
         Console.WriteLine("5 - Показати масив цін");
+        Console.WriteLine("6 - Видалити ціну з масиву");
+        Console.WriteLine("7 - Статистика цін");
         Console.WriteLine("0 - Вихід");
         Console.Write("Оберіть пункт: ");
     }
