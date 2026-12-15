@@ -6,12 +6,25 @@ namespace OnlineStore;
 
 class Program
 {
+    const int Capacity = 100;
+    static int[] ids = new int[Capacity];
+    static string[] articles = new string[Capacity];
+    static string[] names = new string[Capacity];
+    static int[] categoryIds = new int[Capacity];
+    static double[] prices = new double[Capacity];
+    static double[] discounts = new double[Capacity];
+    static string[] stocks = new string[Capacity];
+    static int[] ratings = new int[Capacity];
+    static bool[] inStock = new bool[Capacity];
+    static int count = 0;
+    static int nextId = 1;
+
     static void Main()
     {
         Console.OutputEncoding = Encoding.UTF8;
-        const int Capacity = 100;
+        Console.InputEncoding = Encoding.UTF8;
         double[] productPrices = new double[Capacity];
-        int count = 0;
+        int seriesCount = 0;
         bool running = true;
 
         while (running)
@@ -21,11 +34,11 @@ class Program
             switch (Console.ReadLine())
             {
                 case "1":
-                    ShowAbout();
+                    ShowStorageStatus();
                     break;
 
                 case "2":
-                    ShowCost();
+                    AddProduct();
                     break;
 
                 case "3":
@@ -33,23 +46,31 @@ class Program
                     break;
 
                 case "4":
-                    AddPrice(productPrices, ref count);
+                    AddPrice(productPrices, ref seriesCount);
                     break;
 
                 case "5":
-                    ShowPrices(productPrices, count);
+                    ShowPrices(productPrices, seriesCount);
                     break;
 
                 case "6":
-                    RemovePrice(productPrices, ref count);
+                    RemovePrice(productPrices, ref seriesCount);
                     break;
 
                 case "7":
-                    ShowStatistics(productPrices, count);
+                    ShowStatistics(productPrices, seriesCount);
                     break;
 
                 case "8":
-                    RunTypeExperiment(productPrices, count);
+                    RunTypeExperiment(productPrices, seriesCount);
+                    break;
+
+                case "9":
+                    ShowAbout();
+                    break;
+
+                case "10":
+                    ShowCost();
                     break;
 
                 case "0":
@@ -66,6 +87,88 @@ class Program
                 Pause();
             }
         }
+    }
+
+    static string ReadText(string prompt, int maxLength)
+    {
+        while (true)
+        {
+            Console.Write(prompt);
+            string value = (Console.ReadLine() ?? "").Trim();
+            if (value.Length > 0 && value.Length <= maxLength && !value.Contains(';'))
+                return value;
+            Console.WriteLine($"Введіть від 1 до {maxLength} символів без крапки з комою.");
+        }
+    }
+
+    static bool ReadYesNo(string prompt)
+    {
+        while (true)
+        {
+            Console.Write(prompt);
+            string answer = (Console.ReadLine() ?? "").Trim().ToLowerInvariant();
+            if (answer == "так" || answer == "т") return true;
+            if (answer == "ні" || answer == "н") return false;
+            Console.WriteLine("Введіть так або ні.");
+        }
+    }
+
+    static bool ArticleExists(string article)
+    {
+        for (int i = 0; i < count; i++)
+            if (string.Equals(articles[i], article, StringComparison.OrdinalIgnoreCase))
+                return true;
+        return false;
+    }
+
+    static void AddProduct()
+    {
+        if (count >= Capacity)
+        {
+            Console.WriteLine("Сховище заповнене.");
+            return;
+        }
+
+        string article;
+        do
+        {
+            article = ReadText("Артикул: ", 20);
+            if (!ArticleExists(article)) break;
+            Console.WriteLine("Товар із таким артикулом уже існує.");
+        } while (true);
+
+        string name = ReadText("Назва товару: ", 60);
+        int category = ReadInt("Код категорії: ", 1, int.MaxValue);
+        double price = ReadDouble("Ціна, грн: ", 0.01, 1000000);
+        double discount = ReadDouble("Знижка, %: ", 0, 100);
+        // За умовою залишок зберігається рядком, але містить ціле число.
+        string stock = ReadInt("Залишок, шт.: ", 0, 100000).ToString(CultureInfo.InvariantCulture);
+        int rating = ReadInt("Рейтинг (1–5): ", 1, 5);
+        bool available;
+        while (true)
+        {
+            available = ReadYesNo("Є в наявності (так/ні): ");
+            if (available == (stock != "0")) break;
+            Console.WriteLine("Наявність має відповідати залишку на складі.");
+        }
+
+        ids[count] = nextId;
+        articles[count] = article;
+        names[count] = name;
+        categoryIds[count] = category;
+        prices[count] = price;
+        discounts[count] = discount;
+        stocks[count] = stock;
+        ratings[count] = rating;
+        inStock[count] = available;
+        count++;
+        nextId++;
+        Console.WriteLine($"Додано товар №{ids[count - 1]}.");
+    }
+
+    static void ShowStorageStatus()
+    {
+        Console.WriteLine($"Записів у сховищі: {count} із {Capacity}.");
     }
 
     static void AddPrice(double[] prices, ref int count)
@@ -266,14 +369,16 @@ class Program
     {
         Console.Clear();
         Console.WriteLine("=== Інтернет-магазин ===");
-        Console.WriteLine("1 - Про програму");
-        Console.WriteLine("2 - Розрахунок вартості товару");
+        Console.WriteLine("1 - Стан сховища товарів");
+        Console.WriteLine("2 - Додати товар");
         Console.WriteLine("3 - Таблиця цін");
         Console.WriteLine("4 - Додати ціну товару до масиву");
         Console.WriteLine("5 - Показати масив цін");
         Console.WriteLine("6 - Видалити ціну з масиву");
         Console.WriteLine("7 - Статистика цін");
         Console.WriteLine("8 - Дослід: передавання аргументів");
+        Console.WriteLine("9 - Про програму");
+        Console.WriteLine("10 - Розрахунок вартості товару");
         Console.WriteLine("0 - Вихід");
         Console.Write("Оберіть пункт: ");
     }
