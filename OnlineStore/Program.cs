@@ -42,18 +42,22 @@ class Program
                     break;
 
                 case "3":
+                    SearchProducts();
+                    break;
+
+                case "12":
                     ShowPriceTable();
                     break;
 
-                case "4":
+                case "13":
                     AddPrice(productPrices, ref seriesCount);
                     break;
 
-                case "5":
+                case "14":
                     ShowPrices(productPrices, seriesCount);
                     break;
 
-                case "6":
+                case "15":
                     RemovePrice(productPrices, ref seriesCount);
                     break;
 
@@ -168,6 +172,81 @@ class Program
         count++;
         nextId++;
         Console.WriteLine($"Додано товар №{ids[count - 1]}.");
+    }
+
+    static int FindIndexById(int[] ids, int count, int id)
+    {
+        for (int i = 0; i < count; i++)
+            if (ids[i] == id) return i;
+        return -1;
+    }
+
+    static void SearchProducts()
+    {
+        if (count == 0)
+        {
+            Console.WriteLine("Сховище товарів порожнє.");
+            return;
+        }
+
+        Console.WriteLine("1 - За частиною назви");
+        Console.WriteLine("2 - За діапазоном ціни");
+        int mode = ReadInt("Оберіть спосіб пошуку: ", 1, 2);
+        if (mode == 1)
+            SearchByName(ReadText("Частина назви: ", 60));
+        else
+        {
+            double from = ReadDouble("Мінімальна ціна: ", 0, 1000000);
+            double to = ReadDouble("Максимальна ціна: ", 0, 1000000);
+            if (from > to)
+            {
+                Console.WriteLine("Помилка: нижня межа більша за верхню.");
+                return;
+            }
+            SearchByPriceRange(from, to);
+        }
+    }
+
+    static void SearchByName(string query)
+    {
+        int found = 0;
+        for (int i = 0; i < count; i++)
+        {
+            // Нечутливість до регістру додамо в лабораторній 13.
+            if (names[i].Contains(query))
+            {
+                if (found == 0) PrintProductHeader();
+                PrintProductRow(i);
+                found++;
+            }
+        }
+        PrintSearchResult(found);
+    }
+
+    static void SearchByPriceRange(double from, double to)
+    {
+        int found = 0;
+        for (int i = 0; i < count; i++)
+        {
+            if (prices[i] >= from && prices[i] <= to)
+            {
+                if (found == 0) PrintProductHeader();
+                PrintProductRow(i);
+                found++;
+            }
+        }
+        PrintSearchResult(found);
+    }
+
+    static void PrintSearchResult(int found)
+    {
+        if (found == 0)
+            Console.WriteLine("Товарів не знайдено.");
+        else
+        {
+            Console.WriteLine(new string('-', 107));
+            Console.WriteLine($"Знайдено товарів: {found}.");
+        }
     }
 
     static void ShowAllProducts()
@@ -460,15 +539,16 @@ class Program
         Console.WriteLine("=== Інтернет-магазин ===");
         Console.WriteLine("1 - Показати всі товари");
         Console.WriteLine("2 - Додати товар");
-        Console.WriteLine("3 - Таблиця цін");
-        Console.WriteLine("4 - Додати ціну товару до масиву");
-        Console.WriteLine("5 - Показати масив цін");
-        Console.WriteLine("6 - Видалити ціну з масиву");
+        Console.WriteLine("3 - Пошук товарів");
         Console.WriteLine("7 - Статистика цін");
         Console.WriteLine("8 - Дослід: передавання аргументів");
         Console.WriteLine("9 - Про програму");
         Console.WriteLine("10 - Розрахунок вартості товару");
         Console.WriteLine("11 - Додати тестові товари");
+        Console.WriteLine("12 - Таблиця цін");
+        Console.WriteLine("13 - Додати ціну товару до масиву");
+        Console.WriteLine("14 - Показати масив цін");
+        Console.WriteLine("15 - Видалити ціну з масиву");
         Console.WriteLine("0 - Вихід");
         Console.Write("Оберіть пункт: ");
     }
