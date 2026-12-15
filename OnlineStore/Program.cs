@@ -9,6 +9,9 @@ class Program
     static void Main()
     {
         Console.OutputEncoding = Encoding.UTF8;
+        const int Capacity = 100;
+        double[] productPrices = new double[Capacity];
+        int count = 0;
         bool running = true;
 
         while (running)
@@ -29,6 +32,14 @@ class Program
                     ShowPriceTable();
                     break;
 
+                case "4":
+                    AddPrice(productPrices, ref count);
+                    break;
+
+                case "5":
+                    ShowPrices(productPrices, count);
+                    break;
+
                 case "0":
                     running = false;
                     break;
@@ -42,6 +53,36 @@ class Program
             {
                 Pause();
             }
+        }
+    }
+
+    static void AddPrice(double[] prices, ref int count)
+    {
+        if (count >= prices.Length)
+        {
+            Console.WriteLine("Масив заповнений.");
+            return;
+        }
+
+        double price = ReadDouble("Введіть ціну товару: ", 0.01, 1000000);
+        prices[count] = price;
+        count++;
+        Console.WriteLine($"Ціну додано. Кількість записів: {count}");
+    }
+
+    static void ShowPrices(double[] prices, int count)
+    {
+        if (count == 0)
+        {
+            Console.WriteLine("Масив порожній.");
+            return;
+        }
+
+        Console.WriteLine($"{"№",5} | {"Ціна, грн",14}");
+        Console.WriteLine(new string('-', 23));
+        for (int i = 0; i < count; i++)
+        {
+            Console.WriteLine($"{i + 1,5} | {prices[i],14:F2}");
         }
     }
 
@@ -121,6 +162,8 @@ class Program
         Console.WriteLine("1 - Про програму");
         Console.WriteLine("2 - Розрахунок вартості товару");
         Console.WriteLine("3 - Таблиця цін");
+        Console.WriteLine("4 - Додати ціну товару до масиву");
+        Console.WriteLine("5 - Показати масив цін");
         Console.WriteLine("0 - Вихід");
         Console.Write("Оберіть пункт: ");
     }
