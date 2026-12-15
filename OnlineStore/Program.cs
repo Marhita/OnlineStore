@@ -28,8 +28,36 @@ class Program
                     Console.WriteLine("Інтернет-магазин");
                     break;
 
+              
                 case "2":
-                    Console.WriteLine("Розрахунок вартості");
+                    Console.Write("Введіть ціну товару: ");
+                    if (!double.TryParse(Console.ReadLine(), out double price)
+                        || !double.IsFinite(price) || price <= 0)
+                    {
+                        Console.WriteLine("Некоректна ціна!");
+                        break;
+                    }
+
+                    Console.Write("Введіть кількість товару: ");
+                    if (!int.TryParse(Console.ReadLine(), out int quantity)
+                        || quantity <= 0)
+                    {
+                        Console.WriteLine("Некоректна кількість!");
+                        break;
+                    }
+
+                    Console.Write("Введіть знижку (%): ");
+                    if (!double.TryParse(Console.ReadLine(), out double discount)
+                        || !double.IsFinite(discount)
+                        || discount < 0 || discount > 100)
+                    {
+                        Console.WriteLine("Некоректна знижка!");
+                        break;
+                    }
+
+                    double total = price * quantity * (1 - discount / 100);
+
+                    Console.WriteLine($"Загальна вартість: {total:F2} грн");
                     break;
 
                 case "3":
