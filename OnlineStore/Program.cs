@@ -60,9 +60,32 @@ class Program
                     Console.WriteLine($"Загальна вартість: {total:F2} грн");
                     break;
 
+                
                 case "3":
-                    Console.WriteLine("Таблиця цін");
+                    Console.Write("Введіть ціну товару: ");
+
+                    if (!double.TryParse(Console.ReadLine(), out double tablePrice)
+                        || !double.IsFinite(tablePrice) || tablePrice <= 0)
+                    {
+                        Console.WriteLine("Некоректна ціна!");
+                        break;
+                    }
+
+                    Console.WriteLine("--------------------------------------------");
+                    Console.WriteLine("Кількість | Без знижки | Знижка 10%");
+                    Console.WriteLine("--------------------------------------------");
+
+                    for (int i = 1; i <= 10; i++)
+                    {
+                        double cost = tablePrice * i;
+                        double discounted = cost * 0.9;
+
+                        Console.WriteLine($"{i,9} | {cost,10:F2} | {discounted,10:F2}");
+                    }
+
+                    Console.WriteLine("--------------------------------------------");
                     break;
+
 
                 case "0":
                     running = false;
