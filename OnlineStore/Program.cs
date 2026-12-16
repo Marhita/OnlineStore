@@ -172,7 +172,7 @@ class Program
             Console.WriteLine("Довідник заповнений.");
             return;
         }
-        string name = ReadText("Назва категорії: ", 30);
+        string name = ReadText("Назва категорії: ", 30, true);
         for (int i = 0; i < catCount; i++)
         {
             if (string.Equals(catNames[i], name, StringComparison.OrdinalIgnoreCase))
@@ -239,15 +239,54 @@ class Program
         }
     }
 
-    static string ReadText(string prompt, int maxLength)
+    // Прибираємо крайні пробіли, стискаємо внутрішні та нормалізуємо Unicode.
+    static string Normalize(string input)
+    {
+        StringBuilder result = new StringBuilder();
+        bool pendingSpace = false;
+        foreach (char c in input)
+        {
+            if (char.IsWhiteSpace(c))
+            {
+                if (result.Length > 0) pendingSpace = true;
+            }
+            else
+            {
+                if (pendingSpace) result.Append(' ');
+                result.Append(c);
+                pendingSpace = false;
+            }
+        }
+        return result.ToString().Normalize(NormalizationForm.FormC);
+    }
+
+    static bool TryNormalizeText(string raw, int maxLength, bool requireLetter, out string value)
+    {
+        value = "";
+        foreach (char c in raw)
+        {
+            if ((char.IsControl(c) && c != '\t') || c == ';' ||
+                char.GetUnicodeCategory(c) == UnicodeCategory.Format)
+                return false;
+        }
+        try { value = Normalize(raw); }
+        catch (ArgumentException) { return false; }
+        if (value.Length == 0 || value.Length > maxLength) return false;
+        if (!requireLetter) return true;
+        foreach (char c in value)
+            if (char.IsLetter(c)) return true;
+        return false;
+    }
+
+    static string ReadText(string prompt, int maxLength, bool requireLetter = false)
     {
         while (true)
         {
             Console.Write(prompt);
-            string value = (Console.ReadLine() ?? "").Trim();
-            if (value.Length > 0 && value.Length <= maxLength && !value.Contains(';'))
-                return value;
-            Console.WriteLine($"Введіть від 1 до {maxLength} символів без крапки з комою.");
+            string raw = Console.ReadLine() ?? "";
+            if (TryNormalizeText(raw, maxLength, requireLetter, out string value)) return value;
+            Console.WriteLine($"Введіть коректний текст (1–{maxLength} символів, без крапки з комою та службових символів)." +
+                (requireLetter ? " Потрібна хоча б одна літера." : ""));
         }
     }
 
@@ -293,7 +332,7 @@ class Program
             Console.WriteLine("Товар із таким артикулом уже існує.");
         } while (true);
 
-        string name = ReadText("Назва товару: ", 60);
+        string name = ReadText("Назва товару: ", 60, true);
         int category = ReadCategoryId();
         double price = ReadDouble("Ціна, грн: ", 0.01, 1000000);
         double discount = ReadDouble("Знижка, %: ", 0, 100);
@@ -364,7 +403,7 @@ class Program
             if (!duplicate) break;
             Console.WriteLine("Інший товар уже має такий артикул.");
         }
-        string name = ReadEditedText("Назва товару", names[index], 60);
+        string name = ReadEditedText("Назва товару", names[index], 60, true);
         ShowCategories();
         int category;
         while (true)
@@ -408,15 +447,16 @@ class Program
         Console.WriteLine($"Товар №{id} оновлено.");
     }
 
-    static string ReadEditedText(string label, string previous, int maxLength)
+    static string ReadEditedText(string label, string previous, int maxLength, bool requireLetter = false)
     {
         while (true)
         {
             Console.Write($"{label} [{previous}]: ");
-            string input = (Console.ReadLine() ?? "").Trim();
+            string input = Console.ReadLine() ?? "";
             if (input.Length == 0) return previous;
-            if (input.Length <= maxLength && !input.Contains(';')) return input;
-            Console.WriteLine($"Максимум {maxLength} символів, без крапки з комою.");
+            if (TryNormalizeText(input, maxLength, requireLetter, out string value)) return value;
+            Console.WriteLine($"Введіть коректний текст (1–{maxLength} символів)." +
+                (requireLetter ? " Потрібна хоча б одна літера." : ""));
         }
     }
 
