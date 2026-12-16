@@ -135,6 +135,10 @@ class Program
                     break;
 
                 case "9":
+                    CsvMenu();
+                    break;
+
+                case "25":
                     ShowAbout();
                     break;
 
@@ -1161,7 +1165,8 @@ class Program
         if (IsAdmin()) Console.WriteLine("23 - Статистика цін");
         if (IsAdmin()) Console.WriteLine("8 - Завантажити дані з файлів");
         if (IsAdmin()) Console.WriteLine("24 - Дослід: передавання аргументів");
-        if (IsAdmin()) Console.WriteLine("9 - Про програму");
+        if (IsAdmin()) Console.WriteLine("9 - Обмін даними CSV");
+        if (IsAdmin()) Console.WriteLine("25 - Про програму");
         if (IsAdmin()) Console.WriteLine("10 - Розрахунок вартості товару");
         if (IsAdmin()) Console.WriteLine("11 - Додати тестові товари");
         if (IsAdmin()) Console.WriteLine("12 - Таблиця цін");
@@ -1724,5 +1729,61 @@ class Program
         }
         Console.WriteLine("Поточні дані залишено без змін.");
         return false;
+    }
+
+    // Лабораторна 16 — експорт CSV.
+    const string CsvSeparator = ";";
+    const string CsvHeader = "ID;Артикул;Назва;Код категорії;Ціна;Знижка;Залишок;Рейтинг;В наявності";
+
+    static string Escape(string value)
+    {
+        if (value.Contains(CsvSeparator) || value.Contains('"') ||
+            value.Contains('\r') || value.Contains('\n'))
+            return "\"" + value.Replace("\"", "\"\"") + "\"";
+        return value;
+    }
+
+    static void CsvMenu()
+    {
+        if (!EnsureAuthenticated(true)) return;
+        Console.WriteLine("1 - Експорт CSV");
+        Console.WriteLine("0 - Назад");
+        int choice = ReadInt("Ваш вибір: ", 0, 1);
+        if (choice == 1) ExportCsv();
+    }
+
+    static void ExportCsv()
+    {
+        if (!EnsureAuthenticated(true)) return;
+        string defaultPath = Path.Combine(DataDirectory(), "records.csv");
+        Console.Write($"Шлях до CSV (Enter — {defaultPath}): ");
+        string entered = (Console.ReadLine() ?? "").Trim();
+        string path = entered.Length == 0 ? defaultPath : entered;
+        try
+        {
+            if (entered.Length == 0) Directory.CreateDirectory(DataDirectory());
+            path = Path.GetFullPath(path);
+            if (File.Exists(path) && !ReadYesNo("Файл вже існує. Перезаписати (так/ні)? ")) return;
+            string[] lines = new string[count + 1];
+            lines[0] = CsvHeader;
+            for (int i = 0; i < count; i++)
+            {
+                lines[i + 1] = string.Join(CsvSeparator,
+                    ids[i].ToString(CultureInfo.InvariantCulture),
+                    Escape(articles[i]), Escape(names[i]),
+                    categoryIds[i].ToString(CultureInfo.InvariantCulture),
+                    prices[i].ToString("R", CultureInfo.InvariantCulture),
+                    discounts[i].ToString("R", CultureInfo.InvariantCulture),
+                    Escape(stocks[i]), ratings[i].ToString(CultureInfo.InvariantCulture),
+                    inStock[i] ? "1" : "0");
+            }
+            File.WriteAllLines(path, lines, new UTF8Encoding(true));
+            Console.WriteLine($"Експортовано товарів: {count}. Файл: {path}");
+        }
+        catch (DirectoryNotFoundException) { Console.WriteLine("Папку не знайдено."); }
+        catch (UnauthorizedAccessException) { Console.WriteLine("Немає прав на запис у файл."); }
+        catch (IOException e) { Console.WriteLine($"Не вдалося записати CSV: {e.Message}. Перевірте, чи файл не відкритий в Excel."); }
+        catch (ArgumentException) { Console.WriteLine("Некоректний шлях до файлу."); }
+        catch (NotSupportedException) { Console.WriteLine("Формат шляху не підтримується."); }
     }
 }
