@@ -50,6 +50,19 @@ class Program
             RunSelfTests();
             return;
         }
+        try
+        {
+            RunApplication();
+        }
+        catch (EndOfStreamException)
+        {
+            Console.WriteLine("Введення завершено. Незбережені зміни не записано.");
+            Environment.ExitCode = 1;
+        }
+    }
+
+    static void RunApplication()
+    {
         SeedCategories();
         EnsureDefaultAdmin();
         LoadOnStartup();
@@ -244,6 +257,11 @@ class Program
             Console.WriteLine("Довідник заповнений.");
             return;
         }
+        if (!CanAllocateId(nextCatId))
+        {
+            Console.WriteLine("Вичерпано доступні ID категорій.");
+            return;
+        }
         string name = ReadText("Назва категорії: ", 30, true);
         for (int i = 0; i < catCount; i++)
         {
@@ -358,7 +376,7 @@ class Program
         while (true)
         {
             Console.Write(prompt);
-            string raw = Console.ReadLine() ?? "";
+            string raw = ReadRequiredLine();
             if (TryNormalizeText(raw, maxLength, requireLetter, out string value, allowSeparator)) return value;
             Console.WriteLine($"Введіть коректний текст (1–{maxLength} символів, без службових символів)." +
                 (allowSeparator ? "" : " Крапка з комою не дозволена.") +
@@ -371,7 +389,7 @@ class Program
         while (true)
         {
             Console.Write(prompt);
-            string answer = (Console.ReadLine() ?? "").Trim().ToLowerInvariant();
+            string answer = (ReadRequiredLine()).Trim().ToLowerInvariant();
             if (answer == "так" || answer == "т") return true;
             if (answer == "ні" || answer == "н") return false;
             Console.WriteLine("Введіть так або ні.");
@@ -395,6 +413,11 @@ class Program
             return;
         }
 
+        if (!CanAllocateId(nextId))
+        {
+            Console.WriteLine("Вичерпано доступні ID товарів.");
+            return;
+        }
         if (!HasActiveCategories())
         {
             Console.WriteLine("Спочатку додайте активну категорію.");
@@ -500,7 +523,7 @@ class Program
         while (true)
         {
             Console.Write($"Є в наявності [{(inStock[index] ? "так" : "ні")}]: ");
-            string answer = (Console.ReadLine() ?? "").Trim().ToLowerInvariant();
+            string answer = (ReadRequiredLine()).Trim().ToLowerInvariant();
             if (answer == "") available = inStock[index];
             else if (answer == "так" || answer == "т") available = true;
             else if (answer == "ні" || answer == "н") available = false;
@@ -532,7 +555,7 @@ class Program
         while (true)
         {
             Console.Write($"{label} [{previous}]: ");
-            string input = Console.ReadLine() ?? "";
+            string input = ReadRequiredLine();
             if (input.Length == 0) return previous;
             if (TryNormalizeText(input, maxLength, requireLetter, out string value, allowSeparator)) return value;
             Console.WriteLine($"Введіть коректний текст (1–{maxLength} символів)." +
@@ -545,7 +568,7 @@ class Program
         while (true)
         {
             Console.Write($"{label} [{previous}]: ");
-            string input = (Console.ReadLine() ?? "").Trim();
+            string input = (ReadRequiredLine()).Trim();
             if (input.Length == 0) return previous;
             if (int.TryParse(input, out int value) && value >= min && value <= max) return value;
             Console.WriteLine($"Введіть ціле число від {min} до {max}.");
@@ -557,7 +580,7 @@ class Program
         while (true)
         {
             Console.Write($"{label} [{previous}]: ");
-            string input = (Console.ReadLine() ?? "").Trim().Replace(',', '.');
+            string input = (ReadRequiredLine()).Trim().Replace(',', '.');
             if (input.Length == 0) return previous;
             if (double.TryParse(input, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
                 && double.IsFinite(value) && value >= min && value <= max) return value;
@@ -594,6 +617,7 @@ class Program
 
     static void RemoveProductAt(int index)
     {
+        if (index < 0 || index >= count) return;
         // Зсуваємо всі поля разом, щоб не порушити відповідність записів.
         for (int i = index; i < count - 1; i++)
         {
@@ -810,6 +834,11 @@ class Program
         for (int i = 0; i < sampleArticles.Length && count < Capacity; i++)
         {
             if (ArticleExists(sampleArticles[i]) || !IsActiveCategory(sampleCategories[i])) continue;
+            if (!CanAllocateId(nextId))
+            {
+                Console.WriteLine("Вичерпано доступні ID товарів.");
+                break;
+            }
             ids[count] = nextId++;
             articles[count] = sampleArticles[i];
             names[count] = sampleNames[i];
@@ -998,7 +1027,7 @@ class Program
         while (true)
         {
             Console.Write(prompt);
-            string input = (Console.ReadLine() ?? "").Trim().Replace(',', '.');
+            string input = (ReadRequiredLine()).Trim().Replace(',', '.');
             if (double.TryParse(input, NumberStyles.Float,
                 CultureInfo.InvariantCulture, out double value)
                 && double.IsFinite(value) && value >= min && value <= max)
@@ -1015,7 +1044,7 @@ class Program
         while (true)
         {
             Console.Write(prompt);
-            if (int.TryParse(Console.ReadLine(), out int value)
+            if (int.TryParse(ReadRequiredLine(), out int value)
                 && value >= min && value <= max)
             {
                 return value;
@@ -1199,6 +1228,11 @@ class Program
         Console.WriteLine("Програма для обліку товарів та їх вартості.");
     }
 
+    static string ReadRequiredLine()
+    {
+        return Console.ReadLine() ?? throw new EndOfStreamException();
+    }
+
     static void Pause()
     {
         Console.WriteLine("Натисніть Enter...");
@@ -1270,6 +1304,8 @@ class Program
     static string ReadPassword(string prompt)
     {
         Console.Write(prompt);
+        // ReadKey не працює з перенаправленим вводом (наприклад, тестовим файлом).
+        if (Console.IsInputRedirected) return ReadRequiredLine();
         StringBuilder password = new StringBuilder();
         while (true)
         {
@@ -1341,8 +1377,13 @@ class Program
             Console.WriteLine("Сховище користувачів заповнене.");
             return;
         }
+        if (!CanAllocateId(nextUserId))
+        {
+            Console.WriteLine("Вичерпано доступні ID користувачів.");
+            return;
+        }
         Console.Write("Логін (3–20 символів, літери, цифри, _, -, .): ");
-        if (!TryNormalizeLogin(Console.ReadLine() ?? "", out string login))
+        if (!TryNormalizeLogin(ReadRequiredLine(), out string login))
         {
             Console.WriteLine("Некоректний логін.");
             return;
@@ -1378,7 +1419,7 @@ class Program
     static int LoginUser()
     {
         Console.Write("Логін: ");
-        bool valid = TryNormalizeLogin(Console.ReadLine() ?? "", out string login);
+        bool valid = TryNormalizeLogin(ReadRequiredLine(), out string login);
         int hash = PasswordHash(ReadPassword("Пароль: "));
         int index = valid ? FindUserByLogin(login) : -1;
         if (index >= 0 && userActive[index] && userPasswordHashes[index] == hash)
@@ -1422,7 +1463,7 @@ class Program
     static void InspectTextEncoding()
     {
         Console.Write("Введіть рядок для досліду: ");
-        string text = Console.ReadLine() ?? "";
+        string text = ReadRequiredLine();
         Console.WriteLine($"{"Символ",-12} | {"Unicode",10} | {"UTF-8 (байтів)",14}");
         int symbols = 0;
         for (int i = 0; i < text.Length;)
@@ -1561,10 +1602,16 @@ class Program
         return ReadYesNo("Вийти без збереження (так/ні)? ");
     }
 
+    // Однакова допустима межа для нових і завантажених ID.
+    static bool CanAllocateId(int id)
+    {
+        return id > 0 && id < int.MaxValue - 1;
+    }
+
     static bool TryStoredId(string text, out int id)
     {
         return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out id)
-            && id > 0 && id < int.MaxValue - 1;
+            && CanAllocateId(id);
     }
 
     static bool TryStoredDouble(string text, double min, double max, out double number)
@@ -1779,7 +1826,7 @@ class Program
         if (!EnsureAuthenticated(true)) return;
         string defaultPath = Path.Combine(DataDirectory(), "records.csv");
         Console.Write($"Шлях до CSV (Enter — {defaultPath}): ");
-        string entered = (Console.ReadLine() ?? "").Trim();
+        string entered = (ReadRequiredLine()).Trim();
         string path = entered.Length == 0 ? defaultPath : entered;
         try
         {
@@ -1871,7 +1918,7 @@ class Program
         if (count >= Capacity) { reason = "сховище заповнене"; return false; }
         // Під час додавання зберігаємо ID, якщо він вільний, інакше видаємо новий.
         if (FindIndexById(ids, count, id) >= 0) id = nextId;
-        if (id >= int.MaxValue - 1) { reason = "вичерпано доступні ID"; return false; }
+        if (!CanAllocateId(id)) { reason = "вичерпано доступні ID"; return false; }
         ids[count] = id;
         articles[count] = article;
         names[count] = name;
@@ -1959,7 +2006,7 @@ class Program
         if (mode == 2 && !ReadYesNo("Замінити поточні товари (так/ні)? ")) return;
         string defaultPath = Path.Combine(DataDirectory(), "records.csv");
         Console.Write($"Шлях до CSV (Enter — {defaultPath}): ");
-        string entered = (Console.ReadLine() ?? "").Trim();
+        string entered = (ReadRequiredLine()).Trim();
         string path = entered.Length == 0 ? defaultPath : entered;
         try
         {
@@ -2022,6 +2069,7 @@ class Program
         if (count == 1) RemoveProductAt(0);
         Check("Видалення єдиного запису", count == 0 && ids[0] == 0 && nextId == 2, ref passed, ref total);
         RunBoundaryTests(ref passed, ref total);
+        RunRegressionTests(ref passed, ref total);
         Console.WriteLine($"Успішно: {passed}/{total}");
         Environment.ExitCode = passed == total ? 0 : 1;
     }
@@ -2086,6 +2134,47 @@ class Program
             testDataDirectory = null;
             if (Directory.Exists(folder)) Directory.Delete(folder, true);
         }
+    }
+
+    // Регресійні перевірки для виправлень останнього етапу.
+    static void RunRegressionTests(ref int passed, ref int total)
+    {
+        Check("Останній допустимий ID", CanAllocateId(int.MaxValue - 2), ref passed, ref total);
+        Check("Вичерпано ID", !CanAllocateId(int.MaxValue - 1) && !CanAllocateId(int.MaxValue) && !CanAllocateId(0), ref passed, ref total);
+        int savedNext = nextId, savedCatNext = nextCatId, savedUserNext = nextUserId;
+        int savedCount = count, savedCatCount = catCount, savedUserCount = userCount;
+        nextId = nextCatId = nextUserId = int.MaxValue - 1;
+        currentUserIndex = FindUserByLogin("admin");
+        AddProduct();
+        Check("Додавання товару при вичерпанні ID", count == savedCount && nextId == int.MaxValue - 1, ref passed, ref total);
+        SeedSampleProducts();
+        Check("Тестові товари при вичерпанні ID", count == savedCount && nextId == int.MaxValue - 1, ref passed, ref total);
+        AddCategory();
+        Check("Категорія при вичерпанні ID", catCount == savedCatCount && nextCatId == int.MaxValue - 1, ref passed, ref total);
+        RegisterUser();
+        Check("Реєстрація при вичерпанні ID", userCount == savedUserCount && nextUserId == int.MaxValue - 1, ref passed, ref total);
+        bool imported = TryImportProduct(TestProductFields(ids[0], "LIMIT", "Тест межі"), out string reason);
+        Check("CSV: вичерпано ID при колізії", !imported && reason == "вичерпано доступні ID" && count == savedCount, ref passed, ref total);
+        nextId = savedNext; nextCatId = savedCatNext; nextUserId = savedUserNext;
+        int firstId = ids[0];
+        RemoveProductAt(-1);
+        Check("Видалення: від’ємний індекс", count == savedCount && ids[0] == firstId, ref passed, ref total);
+        RemoveProductAt(count);
+        Check("Видалення: індекс за межами", count == savedCount && ids[0] == firstId, ref passed, ref total);
+        TextReader originalInput = Console.In;
+        try
+        {
+            Console.SetIn(new StringReader("\n"));
+            Check("Порожній Enter не є кінцем вводу", ReadRequiredLine() == "", ref passed, ref total);
+            bool endDetected = false;
+            try { ReadRequiredLine(); }
+            catch (EndOfStreamException) { endDetected = true; }
+            Check("Кінець вводу визначено без зациклення", endDetected, ref passed, ref total);
+        }
+        finally { Console.SetIn(originalInput); }
+        if (count > 0) RemoveProductAt(0);
+        RemoveProductAt(0);
+        Check("Видалення з порожнього сховища", count == 0, ref passed, ref total);
     }
 
     static void Check(string name, bool condition, ref int passed, ref int total)
