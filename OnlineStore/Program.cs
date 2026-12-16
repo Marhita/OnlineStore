@@ -1,6 +1,7 @@
 using System;
 using System.Text;
 using System.Globalization;
+using System.IO;
 
 namespace OnlineStore;
 
@@ -114,6 +115,10 @@ class Program
                     break;
 
                 case "7":
+                    SaveData();
+                    break;
+
+                case "23":
                     ShowStatistics(productPrices, seriesCount);
                     break;
 
@@ -1131,7 +1136,8 @@ class Program
         if (IsAdmin()) Console.WriteLine("4 - Редагувати товар за ID");
         if (IsAdmin()) Console.WriteLine("5 - Видалити товар за ID");
         Console.WriteLine("6 - Зведена таблиця за категоріями");
-        if (IsAdmin()) Console.WriteLine("7 - Статистика цін");
+        if (IsAdmin()) Console.WriteLine("7 - Зберегти дані у файли");
+        if (IsAdmin()) Console.WriteLine("23 - Статистика цін");
         if (IsAdmin()) Console.WriteLine("8 - Дослід: передавання аргументів");
         if (IsAdmin()) Console.WriteLine("9 - Про програму");
         if (IsAdmin()) Console.WriteLine("10 - Розрахунок вартості товару");
@@ -1393,5 +1399,75 @@ class Program
             i += length;
         }
         Console.WriteLine($"Кодових позицій: {symbols}; одиниць UTF-16 (Length): {text.Length}; байтів UTF-8: {Encoding.UTF8.GetByteCount(text)}.");
+    }
+
+    // Дані поза репозиторієм, щоб не публікувати облікові записи в Git.
+    static string DataDirectory()
+    {
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "OnlineStore", "data");
+    }
+
+    static void WriteDataFile(string filename, string[] lines)
+    {
+        string path = Path.Combine(DataDirectory(), filename);
+        string temporary = path + ".tmp";
+        File.WriteAllLines(temporary, lines, new UTF8Encoding(false));
+        File.Move(temporary, path, true);
+    }
+
+    static string[] ProductLines()
+    {
+        string[] lines = new string[count];
+        for (int i = 0; i < count; i++)
+        {
+            lines[i] = string.Join(";", ids[i].ToString(CultureInfo.InvariantCulture),
+                articles[i], names[i], categoryIds[i].ToString(CultureInfo.InvariantCulture),
+                prices[i].ToString("R", CultureInfo.InvariantCulture),
+                discounts[i].ToString("R", CultureInfo.InvariantCulture), stocks[i],
+                ratings[i].ToString(CultureInfo.InvariantCulture), inStock[i] ? "1" : "0");
+        }
+        return lines;
+    }
+
+    static string[] CategoryLines()
+    {
+        string[] lines = new string[catCount];
+        for (int i = 0; i < catCount; i++)
+            lines[i] = string.Join(";", catIds[i].ToString(CultureInfo.InvariantCulture),
+                catNames[i], catActive[i] ? "1" : "0");
+        return lines;
+    }
+
+    static string[] UserLines()
+    {
+        string[] lines = new string[userCount];
+        for (int i = 0; i < userCount; i++)
+            lines[i] = string.Join(";", userIds[i].ToString(CultureInfo.InvariantCulture),
+                userLogins[i], userPasswordHashes[i].ToString(CultureInfo.InvariantCulture),
+                userFullNames[i], userRoles[i], userActive[i] ? "1" : "0");
+        return lines;
+    }
+
+    static void SaveData()
+    {
+        if (!EnsureAuthenticated(true)) return;
+        try
+        {
+            Directory.CreateDirectory(DataDirectory());
+            WriteDataFile("categories.txt", CategoryLines());
+            WriteDataFile("users.txt", UserLines());
+            WriteDataFile("records.txt", ProductLines());
+            Console.WriteLine($"Збережено товарів: {count}, категорій: {catCount}, користувачів: {userCount}.");
+            Console.WriteLine($"Папка даних: {DataDirectory()}");
+        }
+        catch (UnauthorizedAccessException e)
+        {
+            Console.WriteLine($"Немає доступу до файлів: {e.Message}");
+        }
+        catch (IOException e)
+        {
+            Console.WriteLine($"Не всі файли вдалося зберегти: {e.Message}");
+        }
     }
 }
