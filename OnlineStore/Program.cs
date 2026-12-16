@@ -593,11 +593,12 @@ class Program
             return;
         }
 
-        Console.WriteLine("1 - За частиною назви");
+        Console.WriteLine("1 - За частиною назви або артикулу");
         Console.WriteLine("2 - За діапазоном ціни");
-        int mode = ReadInt("Оберіть спосіб пошуку: ", 1, 2);
-        if (mode == 1)
-            SearchByName(ReadText("Частина назви: ", 60));
+        Console.WriteLine("3 - За початком назви або артикулу");
+        int mode = ReadInt("Оберіть спосіб пошуку: ", 1, 3);
+        if (mode == 1 || mode == 3)
+            SearchByName(ReadText("Пошуковий текст: ", 60), mode == 3);
         else
         {
             double from = ReadDouble("Мінімальна ціна: ", 0, 1000000);
@@ -611,13 +612,29 @@ class Program
         }
     }
 
-    static void SearchByName(string query)
+    // Однакове подання пробілів, Unicode та варіантів апострофа.
+    static string SearchKey(string text)
+    {
+        return Normalize(text).Replace('’', '\'').Replace('ʼ', '\'');
+    }
+
+    static bool TextMatches(string text, string query, bool prefix)
+    {
+        string key = SearchKey(text);
+        string pattern = SearchKey(query);
+        if (pattern.Length == 0) return false;
+        return prefix
+            ? key.StartsWith(pattern, StringComparison.OrdinalIgnoreCase)
+            : key.Contains(pattern, StringComparison.OrdinalIgnoreCase);
+    }
+
+    static void SearchByName(string query, bool prefix)
     {
         int found = 0;
         for (int i = 0; i < count; i++)
         {
-            // Нечутливість до регістру додамо в лабораторній 13.
-            if (names[i].Contains(query))
+            if (TextMatches(names[i], query, prefix) ||
+                TextMatches(articles[i], query, prefix))
             {
                 if (found == 0) PrintProductHeader();
                 PrintProductRow(i);
