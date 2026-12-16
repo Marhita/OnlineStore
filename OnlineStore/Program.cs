@@ -58,10 +58,9 @@ class Program
             ShowMenu();
 
             string? choice = Console.ReadLine();
-            // Реєстрація не повинна давати права адміністратора.
-            if (userRoles[currentUserIndex] != "адміністратор" &&
-                (choice == "2" || choice == "4" || choice == "5" || choice == "11" ||
-                 choice == "13" || choice == "15" || choice == "17" || choice == "18"))
+            // Дозволені дії звичайного користувача: перегляд, пошук, зведення та акаунт.
+            if (!IsAdmin() && choice != "1" && choice != "3" && choice != "6" &&
+                choice != "21" && choice != "22" && choice != "0" && choice != null)
             {
                 Console.WriteLine("Ця дія доступна лише адміністратору.");
                 Pause();
@@ -155,7 +154,12 @@ class Program
                     Console.WriteLine("Ви вийшли з облікового запису.");
                     break;
 
+                case "22":
+                    ChangePassword();
+                    break;
+
                 case "0":
+                case null:
                     running = false;
                     break;
 
@@ -205,6 +209,7 @@ class Program
 
     static void AddCategory()
     {
+        if (!EnsureAuthenticated(true)) return;
         if (catCount >= CategoryCapacity)
         {
             Console.WriteLine("Довідник заповнений.");
@@ -248,6 +253,7 @@ class Program
 
     static void DisableCategory()
     {
+        if (!EnsureAuthenticated(true)) return;
         if (catCount == 0)
         {
             Console.WriteLine("Довідник порожній.");
@@ -350,6 +356,7 @@ class Program
 
     static void AddProduct()
     {
+        if (!EnsureAuthenticated(true)) return;
         if (count >= Capacity)
         {
             Console.WriteLine("Сховище заповнене.");
@@ -408,6 +415,7 @@ class Program
 
     static void EditProduct()
     {
+        if (!EnsureAuthenticated(true)) return;
         if (count == 0)
         {
             Console.WriteLine("Сховище товарів порожнє.");
@@ -525,6 +533,7 @@ class Program
 
     static void DeleteProduct()
     {
+        if (!EnsureAuthenticated(true)) return;
         if (count == 0)
         {
             Console.WriteLine("Сховище порожнє, видаляти нічого.");
@@ -625,6 +634,7 @@ class Program
 
     static void SearchProducts()
     {
+        if (!EnsureAuthenticated(false)) return;
         if (count == 0)
         {
             Console.WriteLine("Сховище товарів порожнє.");
@@ -710,6 +720,7 @@ class Program
 
     static void ShowAllProducts()
     {
+        if (!EnsureAuthenticated(false)) return;
         ShowStorageStatus();
         if (count == 0)
         {
@@ -751,6 +762,7 @@ class Program
 
     static void SeedSampleProducts()
     {
+        if (!EnsureAuthenticated(true)) return;
         string[] sampleArticles = { "EL-001", "EL-002", "EL-003", "BK-001", "HM-001", "HM-002" };
         string[] sampleNames = { "Навушники", "Клавіатура", "Миша", "Блокнот", "Настільна лампа", "Чашка" };
         int[] sampleCategories = { 1, 1, 1, 2, 3, 3 };
@@ -815,6 +827,7 @@ class Program
 
     static void AddPrice(double[] prices, ref int count)
     {
+        if (!EnsureAuthenticated(true)) return;
         if (count >= prices.Length)
         {
             Console.WriteLine("Масив заповнений.");
@@ -845,6 +858,7 @@ class Program
 
     static void RemovePrice(double[] prices, ref int count)
     {
+        if (!EnsureAuthenticated(true)) return;
         if (count == 0)
         {
             Console.WriteLine("Масив порожній, видаляти нічого.");
@@ -1086,6 +1100,7 @@ class Program
 
     static void ShowPivotTable()
     {
+        if (!EnsureAuthenticated(false)) return;
         if (catCount == 0)
         {
             Console.WriteLine("Довідник категорій порожній.");
@@ -1111,29 +1126,31 @@ class Program
         Console.Clear();
         Console.WriteLine($"=== Інтернет-магазин — {userFullNames[currentUserIndex]} ({userRoles[currentUserIndex]}) ===");
         Console.WriteLine("1 - Показати всі товари");
-        Console.WriteLine("2 - Додати товар");
+        if (IsAdmin()) Console.WriteLine("2 - Додати товар");
         Console.WriteLine("3 - Пошук товарів");
-        Console.WriteLine("4 - Редагувати товар за ID");
-        Console.WriteLine("5 - Видалити товар за ID");
+        if (IsAdmin()) Console.WriteLine("4 - Редагувати товар за ID");
+        if (IsAdmin()) Console.WriteLine("5 - Видалити товар за ID");
         Console.WriteLine("6 - Зведена таблиця за категоріями");
-        Console.WriteLine("7 - Статистика цін");
-        Console.WriteLine("8 - Дослід: передавання аргументів");
-        Console.WriteLine("9 - Про програму");
-        Console.WriteLine("10 - Розрахунок вартості товару");
-        Console.WriteLine("11 - Додати тестові товари");
-        Console.WriteLine("12 - Таблиця цін");
-        Console.WriteLine("13 - Додати ціну товару до масиву");
-        Console.WriteLine("14 - Показати масив цін");
-        Console.WriteLine("15 - Видалити ціну з масиву");
-        Console.WriteLine("16 - Показати довідник категорій");
-        Console.WriteLine("17 - Додати категорію");
-        Console.WriteLine("18 - Вимкнути категорію");
-        Console.WriteLine("19 - Підсумки товарів");
-        Console.WriteLine("20 - Дослід кодів символів та UTF-8");
+        if (IsAdmin()) Console.WriteLine("7 - Статистика цін");
+        if (IsAdmin()) Console.WriteLine("8 - Дослід: передавання аргументів");
+        if (IsAdmin()) Console.WriteLine("9 - Про програму");
+        if (IsAdmin()) Console.WriteLine("10 - Розрахунок вартості товару");
+        if (IsAdmin()) Console.WriteLine("11 - Додати тестові товари");
+        if (IsAdmin()) Console.WriteLine("12 - Таблиця цін");
+        if (IsAdmin()) Console.WriteLine("13 - Додати ціну товару до масиву");
+        if (IsAdmin()) Console.WriteLine("14 - Показати масив цін");
+        if (IsAdmin()) Console.WriteLine("15 - Видалити ціну з масиву");
+        if (IsAdmin()) Console.WriteLine("16 - Показати довідник категорій");
+        if (IsAdmin()) Console.WriteLine("17 - Додати категорію");
+        if (IsAdmin()) Console.WriteLine("18 - Вимкнути категорію");
+        if (IsAdmin()) Console.WriteLine("19 - Підсумки товарів");
+        if (IsAdmin()) Console.WriteLine("20 - Дослід кодів символів та UTF-8");
+        Console.WriteLine("22 - Змінити пароль");
         Console.WriteLine("21 - Вийти з облікового запису");
         Console.WriteLine("0 - Вихід");
         Console.Write("Оберіть пункт: ");
     }
+
 
     static void ShowAbout()
     {
@@ -1147,6 +1164,55 @@ class Program
     {
         Console.WriteLine("Натисніть Enter...");
         Console.ReadLine();
+    }
+
+    static bool IsAuthenticated()
+    {
+        return currentUserIndex >= 0 && currentUserIndex < userCount && userActive[currentUserIndex];
+    }
+
+    static bool IsAdmin()
+    {
+        return IsAuthenticated() && userRoles[currentUserIndex] == "адміністратор";
+    }
+
+    static bool EnsureAuthenticated(bool requireAdmin)
+    {
+        if (!IsAuthenticated())
+        {
+            Console.WriteLine("Спочатку увійдіть у систему.");
+            return false;
+        }
+        if (requireAdmin && !IsAdmin())
+        {
+            Console.WriteLine("Ця дія доступна лише адміністратору.");
+            return false;
+        }
+        return true;
+    }
+
+    static void ChangePassword()
+    {
+        if (!EnsureAuthenticated(false)) return;
+        string current = ReadPassword("Поточний пароль: ");
+        if (PasswordHash(current) != userPasswordHashes[currentUserIndex])
+        {
+            Console.WriteLine("Неправильний поточний пароль.");
+            return;
+        }
+        string next = ReadPassword("Новий пароль (4–64 символи): ");
+        if (next.Length < 4 || next.Length > 64)
+        {
+            Console.WriteLine("Некоректна довжина пароля.");
+            return;
+        }
+        if (next != ReadPassword("Повторіть новий пароль: "))
+        {
+            Console.WriteLine("Паролі не збігаються.");
+            return;
+        }
+        userPasswordHashes[currentUserIndex] = PasswordHash(next);
+        Console.WriteLine("Пароль успішно змінено.");
     }
 
     // Навчальний відбиток з кодів символів, не криптографічний захист.
