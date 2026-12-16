@@ -37,6 +37,9 @@ class Program
     static int userCount = 0;
     static int nextUserId = 1;
     static int currentUserIndex = -1;
+    static bool storeDirty = false;
+    static bool usersDirty = false;
+    static bool startupLoadFailed = false;
 
     static void Main()
     {
@@ -44,6 +47,7 @@ class Program
         Console.InputEncoding = Encoding.UTF8;
         SeedCategories();
         EnsureDefaultAdmin();
+        LoadOnStartup();
         double[] productPrices = new double[Capacity];
         int seriesCount = 0;
         bool running = true;
@@ -159,6 +163,9 @@ class Program
                     break;
 
                 case "21":
+                    if (IsAdmin() && (storeDirty || usersDirty) &&
+                        ReadYesNo("Зберегти зміни перед виходом з акаунта (так/ні)? ") && !TrySaveData())
+                        break;
                     currentUserIndex = -1;
                     Console.WriteLine("Ви вийшли з облікового запису.");
                     break;
@@ -168,7 +175,11 @@ class Program
                     break;
 
                 case "0":
+                    running = !ConfirmExit();
+                    break;
+
                 case null:
+                    if (storeDirty || usersDirty) Console.WriteLine("Увага: є незбережені зміни.");
                     running = false;
                     break;
 
@@ -237,6 +248,7 @@ class Program
         catNames[catCount] = name;
         catActive[catCount] = true;
         catCount++;
+        storeDirty = true;
         Console.WriteLine($"Додано категорію №{catIds[catCount - 1]}.");
     }
 
@@ -278,6 +290,7 @@ class Program
         }
         if (!ReadYesNo("Вимкнути категорію (так/ні)? ")) return;
         catActive[index] = false;
+        storeDirty = true;
         Console.WriteLine("Категорію вимкнено. Старі товари збережено.");
     }
 
@@ -412,6 +425,7 @@ class Program
         inStock[count] = available;
         count++;
         nextId++;
+        storeDirty = true;
         Console.WriteLine($"Додано товар №{ids[count - 1]}.");
     }
 
@@ -499,6 +513,7 @@ class Program
         stocks[index] = stock;
         ratings[index] = rating;
         inStock[index] = available;
+        storeDirty = true;
         Console.WriteLine($"Товар №{id} оновлено.");
     }
 
@@ -563,6 +578,7 @@ class Program
             return;
         }
         RemoveProductAt(index);
+        storeDirty = true;
         Console.WriteLine($"Товар №{id} видалено. Залишилося записів: {count}.");
     }
 
@@ -796,6 +812,7 @@ class Program
             count++;
             added++;
         }
+        if (added > 0) storeDirty = true;
         Console.WriteLine($"Додано тестових товарів: {added}. Наявні артикули не дублюються.");
         ShowStorageStatus();
     }
@@ -1223,6 +1240,7 @@ class Program
             return;
         }
         userPasswordHashes[currentUserIndex] = PasswordHash(next);
+        usersDirty = true;
         Console.WriteLine("Пароль успішно змінено.");
     }
 
@@ -1342,6 +1360,7 @@ class Program
         userRoles[userCount] = "користувач";
         userActive[userCount] = true;
         userCount++;
+        usersDirty = true;
         Console.WriteLine("Реєстрація успішна. Тепер увійдіть у систему.");
     }
 
@@ -1378,7 +1397,9 @@ class Program
                 Pause();
                 return true;
             case "0":
+                return !ConfirmExit();
             case null:
+                if (storeDirty || usersDirty) Console.WriteLine("Увага: є незбережені зміни.");
                 return false;
             default:
                 Console.WriteLine("Невірний пункт меню!");
@@ -1457,6 +1478,16 @@ class Program
     static void SaveData()
     {
         if (!EnsureAuthenticated(true)) return;
+        TrySaveData();
+    }
+
+    static bool TrySaveData()
+    {
+        if (startupLoadFailed && (!IsAdmin() || !ReadYesNo("Початкове завантаження не вдалося. Перезаписати файли (так/ні)? ")))
+        {
+            Console.WriteLine("Файли залишено без змін.");
+            return false;
+        }
         try
         {
             Directory.CreateDirectory(DataDirectory());
@@ -1465,6 +1496,10 @@ class Program
             WriteDataFile("records.txt", ProductLines());
             Console.WriteLine($"Збережено товарів: {count}, категорій: {catCount}, користувачів: {userCount}.");
             Console.WriteLine($"Папка даних: {DataDirectory()}");
+            storeDirty = false;
+            usersDirty = false;
+            startupLoadFailed = false;
+            return true;
         }
         catch (UnauthorizedAccessException e)
         {
@@ -1474,6 +1509,41 @@ class Program
         {
             Console.WriteLine($"Не всі файли вдалося зберегти: {e.Message}");
         }
+        return false;
+    }
+
+    static void LoadOnStartup()
+    {
+        Console.WriteLine($"Папка даних: {DataDirectory()}");
+        string directory = DataDirectory();
+        if (!File.Exists(Path.Combine(directory, "records.txt")) &&
+            !File.Exists(Path.Combine(directory, "categories.txt")) &&
+            !File.Exists(Path.Combine(directory, "users.txt")))
+        {
+            Console.WriteLine("Файлів ще немає. Починаємо з порожнього складу.");
+        }
+        else
+        {
+            startupLoadFailed = !TryLoadData();
+        }
+        Pause();
+    }
+
+    static bool ConfirmExit()
+    {
+        if (!storeDirty && !usersDirty) return true;
+        if (ReadYesNo("Є незбережені зміни. Зберегти перед виходом (так/ні)? "))
+        {
+            if (storeDirty && !IsAdmin())
+            {
+                Console.WriteLine("Для збереження змін товарів і категорій увійдіть як адміністратор.");
+                return false;
+            }
+            // Якщо змінено лише облікові записи, дозволяємо зберегти їх при виході.
+            if (TrySaveData()) return true;
+            return ReadYesNo("Збереження не вдалося. Вийти без збереження (так/ні)? ");
+        }
+        return ReadYesNo("Вийти без збереження (так/ні)? ");
     }
 
     static bool TryStoredId(string text, out int id)
@@ -1630,6 +1700,9 @@ class Program
             nextCatId = maxCategoryId + 1;
             nextUserId = maxUserId + 1;
             nextId = maxProductId + 1;
+            storeDirty = false;
+            usersDirty = false;
+            startupLoadFailed = false;
             Console.WriteLine($"Завантажено товарів: {count}, категорій: {catCount}, користувачів: {userCount}.");
             return true;
         }
