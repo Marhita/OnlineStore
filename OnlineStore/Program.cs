@@ -123,6 +123,10 @@ class Program
                     break;
 
                 case "8":
+                    LoadData();
+                    break;
+
+                case "24":
                     RunTypeExperiment(productPrices, seriesCount);
                     break;
 
@@ -1138,7 +1142,8 @@ class Program
         Console.WriteLine("6 - Зведена таблиця за категоріями");
         if (IsAdmin()) Console.WriteLine("7 - Зберегти дані у файли");
         if (IsAdmin()) Console.WriteLine("23 - Статистика цін");
-        if (IsAdmin()) Console.WriteLine("8 - Дослід: передавання аргументів");
+        if (IsAdmin()) Console.WriteLine("8 - Завантажити дані з файлів");
+        if (IsAdmin()) Console.WriteLine("24 - Дослід: передавання аргументів");
         if (IsAdmin()) Console.WriteLine("9 - Про програму");
         if (IsAdmin()) Console.WriteLine("10 - Розрахунок вартості товару");
         if (IsAdmin()) Console.WriteLine("11 - Додати тестові товари");
@@ -1469,5 +1474,182 @@ class Program
         {
             Console.WriteLine($"Не всі файли вдалося зберегти: {e.Message}");
         }
+    }
+
+    static bool TryStoredId(string text, out int id)
+    {
+        return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out id)
+            && id > 0 && id < int.MaxValue - 1;
+    }
+
+    static bool TryStoredDouble(string text, double min, double max, out double number)
+    {
+        return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out number)
+            && double.IsFinite(number) && number >= min && number <= max;
+    }
+
+    static bool TryStoredFlag(string text, out bool value)
+    {
+        value = text == "1";
+        return text == "0" || text == "1";
+    }
+
+    static string[] ReadDataFile(string filename, int capacity)
+    {
+        string[] lines = File.ReadAllLines(Path.Combine(DataDirectory(), filename), new UTF8Encoding(false, true));
+        if (lines.Length > capacity)
+            throw new InvalidDataException($"{filename}: перевищено місткість сховища.");
+        return lines;
+    }
+
+    static void LoadData()
+    {
+        if (!EnsureAuthenticated(true)) return;
+        if (!ReadYesNo("Завантажити дані? Поточні зміни можуть бути втрачені (так/ні): ")) return;
+        if (TryLoadData()) currentUserIndex = -1;
+    }
+
+    // Перевіряємо всі три файли у тимчасових масивах перед заміною даних.
+    static bool TryLoadData()
+    {
+        try
+        {
+            string[] categoryLines = ReadDataFile("categories.txt", CategoryCapacity);
+            string[] userLines = ReadDataFile("users.txt", UserCapacity);
+            string[] productLines = ReadDataFile("records.txt", Capacity);
+            int[] loadedCatIds = new int[CategoryCapacity];
+            string[] loadedCatNames = new string[CategoryCapacity];
+            bool[] loadedCatActive = new bool[CategoryCapacity];
+            int[] loadedUserIds = new int[UserCapacity];
+            string[] loadedUserLogins = new string[UserCapacity];
+            int[] loadedUserPasswordHashes = new int[UserCapacity];
+            string[] loadedUserFullNames = new string[UserCapacity];
+            string[] loadedUserRoles = new string[UserCapacity];
+            bool[] loadedUserActive = new bool[UserCapacity];
+            int[] loadedIds = new int[Capacity];
+            string[] loadedArticles = new string[Capacity];
+            string[] loadedNames = new string[Capacity];
+            int[] loadedCategoryIds = new int[Capacity];
+            double[] loadedPrices = new double[Capacity];
+            double[] loadedDiscounts = new double[Capacity];
+            string[] loadedStocks = new string[Capacity];
+            int[] loadedRatings = new int[Capacity];
+            bool[] loadedInStock = new bool[Capacity];
+            int maxCategoryId = 0, maxUserId = 0, maxProductId = 0;
+            bool hasAdmin = false;
+            for (int i = 0; i < categoryLines.Length; i++)
+            {
+                string[] fields = categoryLines[i].Split(';');
+                if (fields.Length != 3 || !TryStoredId(fields[0], out int id) ||
+                    !TryNormalizeText(fields[1], 30, true, out string name) ||
+                    !TryStoredFlag(fields[2], out bool active))
+                    throw new InvalidDataException($"categories.txt: некоректний рядок {i + 1}.");
+                for (int j = 0; j < i; j++)
+                    if (loadedCatIds[j] == id || string.Equals(loadedCatNames[j], name, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException($"categories.txt: дублікат у рядку {i + 1}.");
+                loadedCatIds[i] = id;
+                loadedCatNames[i] = name;
+                loadedCatActive[i] = active;
+                if (id > maxCategoryId) maxCategoryId = id;
+            }
+
+            for (int i = 0; i < userLines.Length; i++)
+            {
+                string[] fields = userLines[i].Split(';');
+                if (fields.Length != 6 || !TryStoredId(fields[0], out int id) ||
+                    !TryNormalizeLogin(fields[1], out string login) ||
+                    !int.TryParse(fields[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out int hash) ||
+                    !TryNormalizeText(fields[3], 60, true, out string fullName) ||
+                    (fields[4] != "адміністратор" && fields[4] != "користувач") ||
+                    !TryStoredFlag(fields[5], out bool active))
+                    throw new InvalidDataException($"users.txt: некоректний рядок {i + 1}.");
+                for (int j = 0; j < i; j++)
+                    if (loadedUserIds[j] == id || string.Equals(loadedUserLogins[j], login, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException($"users.txt: дублікат у рядку {i + 1}.");
+                loadedUserIds[i] = id;
+                loadedUserLogins[i] = login;
+                loadedUserPasswordHashes[i] = hash;
+                loadedUserFullNames[i] = fullName;
+                loadedUserRoles[i] = fields[4];
+                loadedUserActive[i] = active;
+                if (active && fields[4] == "адміністратор") hasAdmin = true;
+                if (id > maxUserId) maxUserId = id;
+            }
+            if (!hasAdmin) throw new InvalidDataException("users.txt: немає активного адміністратора.");
+
+            for (int i = 0; i < productLines.Length; i++)
+            {
+                string[] fields = productLines[i].Split(';');
+                if (fields.Length != 9 || !TryStoredId(fields[0], out int id) ||
+                    !TryNormalizeText(fields[1], 20, false, out string article) ||
+                    !TryNormalizeText(fields[2], 60, true, out string name) ||
+                    !TryStoredId(fields[3], out int categoryId) ||
+                    !TryStoredDouble(fields[4], 0.01, 1000000, out double price) ||
+                    !TryStoredDouble(fields[5], 0, 100, out double discount) ||
+                    !int.TryParse(fields[6], NumberStyles.None, CultureInfo.InvariantCulture, out int stock) || stock < 0 || stock > 100000 ||
+                    !int.TryParse(fields[7], NumberStyles.None, CultureInfo.InvariantCulture, out int rating) || rating < 1 || rating > 5 ||
+                    !TryStoredFlag(fields[8], out bool available) || available != (stock > 0))
+                    throw new InvalidDataException($"records.txt: некоректний рядок {i + 1}.");
+                if (FindIndexById(loadedCatIds, categoryLines.Length, categoryId) < 0)
+                    throw new InvalidDataException($"records.txt: невідома категорія у рядку {i + 1}.");
+                for (int j = 0; j < i; j++)
+                    if (loadedIds[j] == id || string.Equals(loadedArticles[j], article, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException($"records.txt: дублікат у рядку {i + 1}.");
+                loadedIds[i] = id;
+                loadedArticles[i] = article;
+                loadedNames[i] = name;
+                loadedCategoryIds[i] = categoryId;
+                loadedPrices[i] = price;
+                loadedDiscounts[i] = discount;
+                loadedStocks[i] = stock.ToString(CultureInfo.InvariantCulture);
+                loadedRatings[i] = rating;
+                loadedInStock[i] = available;
+                if (id > maxProductId) maxProductId = id;
+            }
+            catIds = loadedCatIds;
+            catNames = loadedCatNames;
+            catActive = loadedCatActive;
+            userIds = loadedUserIds;
+            userLogins = loadedUserLogins;
+            userPasswordHashes = loadedUserPasswordHashes;
+            userFullNames = loadedUserFullNames;
+            userRoles = loadedUserRoles;
+            userActive = loadedUserActive;
+            ids = loadedIds;
+            articles = loadedArticles;
+            names = loadedNames;
+            categoryIds = loadedCategoryIds;
+            prices = loadedPrices;
+            discounts = loadedDiscounts;
+            stocks = loadedStocks;
+            ratings = loadedRatings;
+            inStock = loadedInStock;
+            catCount = categoryLines.Length;
+            userCount = userLines.Length;
+            count = productLines.Length;
+            nextCatId = maxCategoryId + 1;
+            nextUserId = maxUserId + 1;
+            nextId = maxProductId + 1;
+            Console.WriteLine($"Завантажено товарів: {count}, категорій: {catCount}, користувачів: {userCount}.");
+            return true;
+        }
+        catch (UnauthorizedAccessException e)
+        {
+            Console.WriteLine($"Немає доступу до файлів: {e.Message}");
+        }
+        catch (InvalidDataException e)
+        {
+            Console.WriteLine($"Некоректні дані: {e.Message}");
+        }
+        catch (IOException e)
+        {
+            Console.WriteLine($"Помилка завантаження: {e.Message}");
+        }
+        catch (DecoderFallbackException)
+        {
+            Console.WriteLine("Файл має некоректне кодування UTF-8.");
+        }
+        Console.WriteLine("Поточні дані залишено без змін.");
+        return false;
     }
 }
