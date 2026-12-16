@@ -41,10 +41,15 @@ class Program
     static bool usersDirty = false;
     static bool startupLoadFailed = false;
 
-    static void Main()
+    static void Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
         Console.InputEncoding = Encoding.UTF8;
+        if (args.Length == 1 && args[0] == "--self-test")
+        {
+            RunSelfTests();
+            return;
+        }
         SeedCategories();
         EnsureDefaultAdmin();
         LoadOnStartup();
@@ -1969,5 +1974,58 @@ class Program
         catch (DecoderFallbackException) { Console.WriteLine("Некоректне кодування UTF-8."); }
         catch (ArgumentException) { Console.WriteLine("Некоректний шлях до файлу."); }
         catch (NotSupportedException) { Console.WriteLine("Формат шляху не підтримується."); }
+    }
+
+    // Режим тестування не читає та не записує файли користувача.
+    static void RunSelfTests()
+    {
+        int passed = 0, total = 0;
+        Check("Вартість без знижки", CalculateCost(100, 3, 0) == 300, ref passed, ref total);
+        Check("Вартість зі знижкою", Math.Abs(CalculateCost(500, 3, 10) - 1350) < 0.001, ref passed, ref total);
+        Check("Знижка 100%", CalculateCost(100, 1, 100) == 0, ref passed, ref total);
+        Check("Порожній масив", !CalculateStatistics(new double[Capacity], 0, out _, out _, out _, out _), ref passed, ref total);
+        double[] sample = { 10, 20, 30 };
+        bool stats = CalculateStatistics(sample, 3, out double min, out double max, out double sum, out double average);
+        Check("Статистика масиву", stats && min == 10 && max == 30 && sum == 60 && average == 20, ref passed, ref total);
+        Check("Нормалізація пробілів", Normalize("  Назва   товару  ") == "Назва товару", ref passed, ref total);
+        Check("Порожня назва", !TryNormalizeText("   ", 60, true, out _), ref passed, ref total);
+        Check("Назва без літер", !TryNormalizeText("123", 60, true, out _), ref passed, ref total);
+        Check("Пошук без регістру", TextMatches("Клавіатура", "КЛАВ", true), ref passed, ref total);
+        Check("Пошук апострофа", TextMatches("П’ять", "п'ять", false), ref passed, ref total);
+        Check("Порожній пошуковий запит", !TextMatches("Товар", "  ", false), ref passed, ref total);
+        Check("Обрізання довгого тексту", Fit("abcdefghij", 6) == "abc...", ref passed, ref total);
+        Check("Доповнення короткого тексту", Fit("abc", 5) == "abc  ", ref passed, ref total);
+        Check("Некоректна ціна NaN", !TryStoredDouble("NaN", 0.01, 1000000, out _), ref passed, ref total);
+        Check("Гранична ціна", TryStoredDouble("1000000", 0.01, 1000000, out _), ref passed, ref total);
+        Check("Логін із пробілом", !TryNormalizeLogin("a b c", out _), ref passed, ref total);
+        Check("Коректний логін", TryNormalizeLogin("user_01", out _), ref passed, ref total);
+        Check("Український текст UTF-8", Encoding.UTF8.GetByteCount("Привіт") == 12, ref passed, ref total);
+        Check("Пошук відсутнього ID", FindIndexById(ids, count, 1) == -1, ref passed, ref total);
+        SeedCategories();
+        EnsureDefaultAdmin();
+        Check("Створення адміністратора", userCount == 1 && FindUserByLogin("ADMIN") == 0 && userPasswordHashes[0] == PasswordHash("admin123"), ref passed, ref total);
+        Check("Доступ без входу", !IsAuthenticated() && !IsAdmin(), ref passed, ref total);
+        currentUserIndex = 0;
+        Check("Права адміністратора", IsAdmin(), ref passed, ref total);
+        string line = "1;A-001;" + Escape("Лампа; \"LED\"") + ";1;100;10;3;5;1";
+        bool parsed = TrySplitCsvLine(line, out string[] fields);
+        Check("CSV: лапки та роздільник", parsed && fields[2] == "Лампа; \"LED\"", ref passed, ref total);
+        Check("CSV: незакрита лапка", !TrySplitCsvLine("1;\"abc", out _), ref passed, ref total);
+        bool added = parsed && TryImportProduct(fields, out _);
+        Check("CSV: додавання товару", added && count == 1 && ids[0] == 1, ref passed, ref total);
+        Check("CSV: дублікат артикула", parsed && !TryImportProduct(fields, out _) && count == 1, ref passed, ref total);
+        double[,] grid = BuildPivotGrid(true, out int skipped);
+        Check("Зведена таблиця", Math.Abs(grid[0, 0] - 270) < 0.001 && skipped == 0, ref passed, ref total);
+        if (count == 1) RemoveProductAt(0);
+        Check("Видалення єдиного запису", count == 0 && ids[0] == 0 && nextId == 2, ref passed, ref total);
+        Console.WriteLine($"Успішно: {passed}/{total}");
+        Environment.ExitCode = passed == total ? 0 : 1;
+    }
+
+    static void Check(string name, bool condition, ref int passed, ref int total)
+    {
+        total++;
+        if (condition) passed++;
+        Console.WriteLine($"{(condition ? "OK" : "FAIL")}: {name}");
     }
 }
