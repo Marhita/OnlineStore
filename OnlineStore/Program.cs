@@ -26,20 +26,49 @@ class Program
     static int catCount = 0;
     static int nextCatId = 1;
 
+    const int UserCapacity = 30;
+    static int[] userIds = new int[UserCapacity];
+    static string[] userLogins = new string[UserCapacity];
+    static int[] userPasswordHashes = new int[UserCapacity];
+    static string[] userFullNames = new string[UserCapacity];
+    static string[] userRoles = new string[UserCapacity];
+    static bool[] userActive = new bool[UserCapacity];
+    static int userCount = 0;
+    static int nextUserId = 1;
+    static int currentUserIndex = -1;
+
     static void Main()
     {
         Console.OutputEncoding = Encoding.UTF8;
         Console.InputEncoding = Encoding.UTF8;
         SeedCategories();
+        EnsureDefaultAdmin();
         double[] productPrices = new double[Capacity];
         int seriesCount = 0;
         bool running = true;
 
         while (running)
         {
+            if (currentUserIndex < 0)
+            {
+                running = RunAuthScreen();
+                continue;
+            }
+
             ShowMenu();
 
-            switch (Console.ReadLine())
+            string? choice = Console.ReadLine();
+            // Реєстрація не повинна давати права адміністратора.
+            if (userRoles[currentUserIndex] != "адміністратор" &&
+                (choice == "2" || choice == "4" || choice == "5" || choice == "11" ||
+                 choice == "13" || choice == "15" || choice == "17" || choice == "18"))
+            {
+                Console.WriteLine("Ця дія доступна лише адміністратору.");
+                Pause();
+                continue;
+            }
+
+            switch (choice)
             {
                 case "1":
                     ShowAllProducts();
@@ -117,6 +146,15 @@ class Program
                     DisableCategory();
                     break;
 
+                case "20":
+                    InspectTextEncoding();
+                    break;
+
+                case "21":
+                    currentUserIndex = -1;
+                    Console.WriteLine("Ви вийшли з облікового запису.");
+                    break;
+
                 case "0":
                     running = false;
                     break;
@@ -160,9 +198,9 @@ class Program
             Console.WriteLine("Довідник категорій порожній.");
             return;
         }
-        Console.WriteLine($"{"Код",4} | {"Назва",30} | Статус");
+        Console.WriteLine($"{"Код",4} | {Fit("Назва",30)} | Статус");
         for (int i = 0; i < catCount; i++)
-            Console.WriteLine($"{catIds[i],4} | {catNames[i],-30} | {(catActive[i] ? "активна" : "вимкнена")}");
+            Console.WriteLine($"{catIds[i],4} | {Fit(catNames[i],30)} | {(catActive[i] ? "активна" : "вимкнена")}");
     }
 
     static void AddCategory()
@@ -665,7 +703,7 @@ class Program
             Console.WriteLine("Товарів не знайдено.");
         else
         {
-            Console.WriteLine(new string('-', 117));
+            Console.WriteLine(new string('-', ProductTableWidth));
             Console.WriteLine($"Знайдено товарів: {found}.");
         }
     }
@@ -684,7 +722,7 @@ class Program
         {
             PrintProductRow(i);
         }
-        Console.WriteLine(new string('-', 117));
+        Console.WriteLine(new string('-', ProductTableWidth));
         Console.WriteLine($"Товарів зі знижкою: {CountDiscountedProducts(discounts, count)}");
         Console.WriteLine($"Загальна вартість складу без знижок: {CalculateStockValue(prices, discounts, stocks, count, false):F2} грн");
         Console.WriteLine($"Загальна вартість складу зі знижками: {CalculateStockValue(prices, discounts, stocks, count, true):F2} грн");
@@ -741,20 +779,33 @@ class Program
         ShowStorageStatus();
     }
 
+    // Форматування тексту до заданої ширини без розриву сурогатної пари.
+    static string Fit(string value, int width, bool right = false)
+    {
+        if (width <= 0) return "";
+        value ??= "";
+        if (value.Length > width)
+        {
+            if (width <= 3) return new string('.', width);
+            int cut = width - 3;
+            if (char.IsHighSurrogate(value[cut - 1])) cut--;
+            value = value.Substring(0, cut) + "...";
+        }
+        return right ? value.PadLeft(width) : value.PadRight(width);
+    }
+
+    const int ProductTableWidth = 117;
+
     static void PrintProductHeader()
     {
-        Console.WriteLine($"{"ID",4} | {"Артикул",12} | {"Назва",20} | {"Категорія",-20} | {"Ціна, грн",10} | {"Знижка",7} | {"Залишок",7} | {"Рейтинг",7} | {"Наявн.",6}");
-        Console.WriteLine(new string('-', 117));
+        Console.WriteLine($"{"ID",4} | {Fit("Артикул",12,true)} | {Fit("Назва",20)} | {Fit("Категорія",20)} | {"Ціна, грн",10} | {"Знижка",7} | {Fit("Залишок",7,true)} | {"Рейтинг",7} | {"Наявн.",6}");
+        Console.WriteLine(new string('-', ProductTableWidth));
     }
 
     static void PrintProductRow(int i)
     {
-        string article = articles[i].Length > 12 ? articles[i].Substring(0, 9) + "..." : articles[i];
-        string name = names[i].Length > 20 ? names[i].Substring(0, 17) + "..." : names[i];
         string available = inStock[i] ? "так" : "ні";
-        string category = CategoryName(categoryIds[i]);
-        if (category.Length > 20) category = category.Substring(0, 17) + "...";
-        Console.WriteLine($"{ids[i],4} | {article,12} | {name,-20} | {category,-20} | {prices[i],10:F2} | {discounts[i],6:F1}% | {stocks[i],7} | {ratings[i],7} | {available,6}");
+        Console.WriteLine($"{ids[i],4} | {Fit(articles[i],12,true)} | {Fit(names[i],20)} | {Fit(CategoryName(categoryIds[i]),20)} | {prices[i],10:F2} | {discounts[i],6:F1}% | {Fit(stocks[i],7,true)} | {ratings[i],7} | {available,6}");
     }
 
     static void ShowStorageStatus()
@@ -998,14 +1049,13 @@ class Program
             ? "Вартість залишків зі знижками (грн)"
             : "Кількість записів товарів (шт.)");
         Console.WriteLine($"{"Категорія",-25} | {"В наявності",15} | {"Немає",15} | {"Разом",15}");
-        Console.WriteLine(new string('-', 80));
+        Console.WriteLine(new string('-', 79));
         // Перший обхід — по рядках.
         for (int i = 0; i < rows; i++)
         {
             double rowTotal = 0;
             string label = CategoryName(catIds[i]);
-            if (label.Length > 25) label = label.Substring(0, 22) + "...";
-            Console.Write($"{label,-25}");
+            Console.Write(Fit(label, 25));
             for (int j = 0; j < cols; j++)
             {
                 rowTotal += grid[i, j];
@@ -1021,7 +1071,7 @@ class Program
                 colTotals[j] += grid[i, j];
             columnGrandTotal += colTotals[j];
         }
-        Console.WriteLine(new string('-', 80));
+        Console.WriteLine(new string('-', 79));
         Console.Write($"{"Усього",-25}");
         for (int j = 0; j < cols; j++)
             Console.Write($" | {colTotals[j].ToString(format),15}");
@@ -1059,7 +1109,7 @@ class Program
     static void ShowMenu()
     {
         Console.Clear();
-        Console.WriteLine("=== Інтернет-магазин ===");
+        Console.WriteLine($"=== Інтернет-магазин — {userFullNames[currentUserIndex]} ({userRoles[currentUserIndex]}) ===");
         Console.WriteLine("1 - Показати всі товари");
         Console.WriteLine("2 - Додати товар");
         Console.WriteLine("3 - Пошук товарів");
@@ -1079,6 +1129,8 @@ class Program
         Console.WriteLine("17 - Додати категорію");
         Console.WriteLine("18 - Вимкнути категорію");
         Console.WriteLine("19 - Підсумки товарів");
+        Console.WriteLine("20 - Дослід кодів символів та UTF-8");
+        Console.WriteLine("21 - Вийти з облікового запису");
         Console.WriteLine("0 - Вихід");
         Console.Write("Оберіть пункт: ");
     }
@@ -1095,5 +1147,185 @@ class Program
     {
         Console.WriteLine("Натисніть Enter...");
         Console.ReadLine();
+    }
+
+    // Навчальний відбиток з кодів символів, не криптографічний захист.
+    static int PasswordHash(string password)
+    {
+        int hash = 7;
+        unchecked
+        {
+            for (int i = 0; i < password.Length; i++)
+                hash = hash * 31 + (int)password[i];
+        }
+        return hash;
+    }
+
+    static string ReadPassword(string prompt)
+    {
+        Console.Write(prompt);
+        StringBuilder password = new StringBuilder();
+        while (true)
+        {
+            ConsoleKeyInfo key = Console.ReadKey(true);
+            if (key.Key == ConsoleKey.Enter)
+            {
+                Console.WriteLine();
+                return password.ToString();
+            }
+            if (key.Key == ConsoleKey.Backspace)
+            {
+                if (password.Length > 0)
+                {
+                    password.Length--;
+                    Console.Write("\b \b");
+                }
+                continue;
+            }
+            if (!char.IsControl(key.KeyChar))
+            {
+                password.Append(key.KeyChar);
+                Console.Write("*");
+            }
+        }
+    }
+
+    static void EnsureDefaultAdmin()
+    {
+        if (userCount != 0) return;
+        userIds[0] = nextUserId++;
+        userLogins[0] = "admin";
+        userPasswordHashes[0] = PasswordHash("admin123");
+        userFullNames[0] = "Адміністратор";
+        userRoles[0] = "адміністратор";
+        userActive[0] = true;
+        userCount = 1;
+    }
+
+    static bool TryNormalizeLogin(string raw, out string login)
+    {
+        login = "";
+        foreach (char c in raw)
+        {
+            if (char.IsWhiteSpace(c) || char.IsControl(c) || c == ';' ||
+                char.GetUnicodeCategory(c) == UnicodeCategory.Format)
+                return false;
+        }
+        try { login = raw.Normalize(NormalizationForm.FormC); }
+        catch (ArgumentException) { return false; }
+        if (login.Length < 3 || login.Length > 20) return false;
+        foreach (char c in login)
+            if (!char.IsLetterOrDigit(c) && c != '_' && c != '-' && c != '.')
+                return false;
+        return true;
+    }
+
+    static int FindUserByLogin(string login)
+    {
+        for (int i = 0; i < userCount; i++)
+            if (string.Equals(userLogins[i], login, StringComparison.OrdinalIgnoreCase))
+                return i;
+        return -1;
+    }
+
+    static void RegisterUser()
+    {
+        if (userCount >= UserCapacity)
+        {
+            Console.WriteLine("Сховище користувачів заповнене.");
+            return;
+        }
+        Console.Write("Логін (3–20 символів, літери, цифри, _, -, .): ");
+        if (!TryNormalizeLogin(Console.ReadLine() ?? "", out string login))
+        {
+            Console.WriteLine("Некоректний логін.");
+            return;
+        }
+        if (FindUserByLogin(login) >= 0)
+        {
+            Console.WriteLine("Такий логін уже існує.");
+            return;
+        }
+        string password = ReadPassword("Пароль (4–64 символи): ");
+        if (password.Length < 4 || password.Length > 64)
+        {
+            Console.WriteLine("Некоректна довжина пароля.");
+            return;
+        }
+        if (password != ReadPassword("Повторіть пароль: "))
+        {
+            Console.WriteLine("Паролі не збігаються.");
+            return;
+        }
+        string fullName = ReadText("Ім'я та прізвище: ", 60, true);
+        userIds[userCount] = nextUserId++;
+        userLogins[userCount] = login;
+        userPasswordHashes[userCount] = PasswordHash(password);
+        userFullNames[userCount] = fullName;
+        userRoles[userCount] = "користувач";
+        userActive[userCount] = true;
+        userCount++;
+        Console.WriteLine("Реєстрація успішна. Тепер увійдіть у систему.");
+    }
+
+    static int LoginUser()
+    {
+        Console.Write("Логін: ");
+        bool valid = TryNormalizeLogin(Console.ReadLine() ?? "", out string login);
+        int hash = PasswordHash(ReadPassword("Пароль: "));
+        int index = valid ? FindUserByLogin(login) : -1;
+        if (index >= 0 && userActive[index] && userPasswordHashes[index] == hash)
+            return index;
+        Console.WriteLine("Неправильний логін або пароль.");
+        return -1;
+    }
+
+    static bool RunAuthScreen()
+    {
+        Console.Clear();
+        Console.WriteLine("=== Вхід в інтернет-магазин ===");
+        Console.WriteLine("1 - Увійти");
+        Console.WriteLine("2 - Зареєструватися");
+        Console.WriteLine("0 - Вихід");
+        Console.Write("Оберіть пункт: ");
+        switch (Console.ReadLine())
+        {
+            case "1":
+                currentUserIndex = LoginUser();
+                if (currentUserIndex >= 0)
+                    Console.WriteLine("Вхід успішний.");
+                Pause();
+                return true;
+            case "2":
+                RegisterUser();
+                Pause();
+                return true;
+            case "0":
+            case null:
+                return false;
+            default:
+                Console.WriteLine("Невірний пункт меню!");
+                Pause();
+                return true;
+        }
+    }
+
+    static void InspectTextEncoding()
+    {
+        Console.Write("Введіть рядок для досліду: ");
+        string text = Console.ReadLine() ?? "";
+        Console.WriteLine($"{"Символ",-12} | {"Unicode",10} | {"UTF-8 (байтів)",14}");
+        int symbols = 0;
+        for (int i = 0; i < text.Length;)
+        {
+            int length = char.IsSurrogatePair(text, i) ? 2 : 1;
+            string symbol = text.Substring(i, length);
+            int code = length == 2 ? char.ConvertToUtf32(text, i) : (int)text[i];
+            string label = symbol == " " ? "(пробіл)" : symbol;
+            Console.WriteLine($"{label,-12} | {$"U+{code:X4}",10} | {Encoding.UTF8.GetByteCount(symbol),14}");
+            symbols++;
+            i += length;
+        }
+        Console.WriteLine($"Кодових позицій: {symbols}; одиниць UTF-16 (Length): {text.Length}; байтів UTF-8: {Encoding.UTF8.GetByteCount(text)}.");
     }
 }
