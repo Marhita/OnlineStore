@@ -330,12 +330,12 @@ class Program
         return result.ToString().Normalize(NormalizationForm.FormC);
     }
 
-    static bool TryNormalizeText(string raw, int maxLength, bool requireLetter, out string value)
+    static bool TryNormalizeText(string raw, int maxLength, bool requireLetter, out string value, bool allowSeparator = false)
     {
         value = "";
         foreach (char c in raw)
         {
-            if ((char.IsControl(c) && c != '\t') || c == ';' ||
+            if ((char.IsControl(c) && c != '\t') || (!allowSeparator && c == ';') ||
                 char.GetUnicodeCategory(c) == UnicodeCategory.Format)
                 return false;
         }
@@ -348,14 +348,15 @@ class Program
         return false;
     }
 
-    static string ReadText(string prompt, int maxLength, bool requireLetter = false)
+    static string ReadText(string prompt, int maxLength, bool requireLetter = false, bool allowSeparator = false)
     {
         while (true)
         {
             Console.Write(prompt);
             string raw = Console.ReadLine() ?? "";
-            if (TryNormalizeText(raw, maxLength, requireLetter, out string value)) return value;
-            Console.WriteLine($"Введіть коректний текст (1–{maxLength} символів, без крапки з комою та службових символів)." +
+            if (TryNormalizeText(raw, maxLength, requireLetter, out string value, allowSeparator)) return value;
+            Console.WriteLine($"Введіть коректний текст (1–{maxLength} символів, без службових символів)." +
+                (allowSeparator ? "" : " Крапка з комою не дозволена.") +
                 (requireLetter ? " Потрібна хоча б одна літера." : ""));
         }
     }
@@ -403,7 +404,7 @@ class Program
             Console.WriteLine("Товар із таким артикулом уже існує.");
         } while (true);
 
-        string name = ReadText("Назва товару: ", 60, true);
+        string name = ReadText("Назва товару: ", 60, true, true);
         int category = ReadCategoryId();
         double price = ReadDouble("Ціна, грн: ", 0.01, 1000000);
         double discount = ReadDouble("Знижка, %: ", 0, 100);
@@ -476,7 +477,7 @@ class Program
             if (!duplicate) break;
             Console.WriteLine("Інший товар уже має такий артикул.");
         }
-        string name = ReadEditedText("Назва товару", names[index], 60, true);
+        string name = ReadEditedText("Назва товару", names[index], 60, true, true);
         ShowCategories();
         int category;
         while (true)
@@ -521,14 +522,14 @@ class Program
         Console.WriteLine($"Товар №{id} оновлено.");
     }
 
-    static string ReadEditedText(string label, string previous, int maxLength, bool requireLetter = false)
+    static string ReadEditedText(string label, string previous, int maxLength, bool requireLetter = false, bool allowSeparator = false)
     {
         while (true)
         {
             Console.Write($"{label} [{previous}]: ");
             string input = Console.ReadLine() ?? "";
             if (input.Length == 0) return previous;
-            if (TryNormalizeText(input, maxLength, requireLetter, out string value)) return value;
+            if (TryNormalizeText(input, maxLength, requireLetter, out string value, allowSeparator)) return value;
             Console.WriteLine($"Введіть коректний текст (1–{maxLength} символів)." +
                 (requireLetter ? " Потрібна хоча б одна літера." : ""));
         }
@@ -675,7 +676,7 @@ class Program
         Console.WriteLine("3 - За початком назви або артикулу");
         int mode = ReadInt("Оберіть спосіб пошуку: ", 1, 3);
         if (mode == 1 || mode == 3)
-            SearchByName(ReadText("Пошуковий текст: ", 60), mode == 3);
+            SearchByName(ReadText("Пошуковий текст: ", 60, false, true), mode == 3);
         else
         {
             double from = ReadDouble("Мінімальна ціна: ", 0, 1000000);
@@ -1449,11 +1450,12 @@ class Program
 
     static string[] ProductLines()
     {
-        string[] lines = new string[count];
+        string[] lines = new string[count + 1];
+        lines[0] = CsvHeader; // Позначка нового формату; старі файли теж читаються.
         for (int i = 0; i < count; i++)
         {
-            lines[i] = string.Join(";", ids[i].ToString(CultureInfo.InvariantCulture),
-                articles[i], names[i], categoryIds[i].ToString(CultureInfo.InvariantCulture),
+            lines[i + 1] = string.Join(CsvSeparator, ids[i].ToString(CultureInfo.InvariantCulture),
+                Escape(articles[i]), Escape(names[i]), categoryIds[i].ToString(CultureInfo.InvariantCulture),
                 prices[i].ToString("R", CultureInfo.InvariantCulture),
                 discounts[i].ToString("R", CultureInfo.InvariantCulture), stocks[i],
                 ratings[i].ToString(CultureInfo.InvariantCulture), inStock[i] ? "1" : "0");
@@ -1591,7 +1593,11 @@ class Program
         {
             string[] categoryLines = ReadDataFile("categories.txt", CategoryCapacity);
             string[] userLines = ReadDataFile("users.txt", UserCapacity);
-            string[] productLines = ReadDataFile("records.txt", Capacity);
+            string[] productLines = ReadDataFile("records.txt", Capacity + 1);
+            bool quotedFormat = productLines.Length > 0 && productLines[0] == CsvHeader;
+            int productStart = quotedFormat ? 1 : 0;
+            int loadedProductCount = productLines.Length - productStart;
+            if (loadedProductCount > Capacity) throw new InvalidDataException("records.txt: перевищено місткість.");
             int[] loadedCatIds = new int[CategoryCapacity];
             string[] loadedCatNames = new string[CategoryCapacity];
             bool[] loadedCatActive = new bool[CategoryCapacity];
@@ -1652,12 +1658,18 @@ class Program
             }
             if (!hasAdmin) throw new InvalidDataException("users.txt: немає активного адміністратора.");
 
-            for (int i = 0; i < productLines.Length; i++)
+            for (int i = 0; i < loadedProductCount; i++)
             {
-                string[] fields = productLines[i].Split(';');
+                string[] fields;
+                if (quotedFormat)
+                {
+                    if (!TrySplitCsvLine(productLines[i + productStart], out fields))
+                        throw new InvalidDataException($"records.txt: некоректний CSV-рядок {i + 2}.");
+                }
+                else fields = productLines[i].Split(';');
                 if (fields.Length != 9 || !TryStoredId(fields[0], out int id) ||
                     !TryNormalizeText(fields[1], 20, false, out string article) ||
-                    !TryNormalizeText(fields[2], 60, true, out string name) ||
+                    !TryNormalizeText(fields[2], 60, true, out string name, true) ||
                     !TryStoredId(fields[3], out int categoryId) ||
                     !TryStoredDouble(fields[4], 0.01, 1000000, out double price) ||
                     !TryStoredDouble(fields[5], 0, 100, out double discount) ||
@@ -1701,7 +1713,7 @@ class Program
             inStock = loadedInStock;
             catCount = categoryLines.Length;
             userCount = userLines.Length;
-            count = productLines.Length;
+            count = loadedProductCount;
             nextCatId = maxCategoryId + 1;
             nextUserId = maxUserId + 1;
             nextId = maxProductId + 1;
@@ -1747,7 +1759,7 @@ class Program
     {
         if (!EnsureAuthenticated(true)) return;
         Console.WriteLine("1 - Експорт CSV");
-        Console.WriteLine("2 - Імпорт CSV (додати товари)");
+        Console.WriteLine("2 - Імпорт CSV (додати або замінити)");
         Console.WriteLine("0 - Назад");
         int choice = ReadInt("Ваш вибір: ", 0, 2);
         if (choice == 1) ExportCsv();
@@ -1784,6 +1796,8 @@ class Program
         }
         catch (DirectoryNotFoundException) { Console.WriteLine("Папку не знайдено."); }
         catch (UnauthorizedAccessException) { Console.WriteLine("Немає прав на запис у файл."); }
+        catch (IOException e) when ((e.HResult & 0xFFFF) == 32 || (e.HResult & 0xFFFF) == 33)
+        { Console.WriteLine("CSV зайнятий іншою програмою. Закрийте файл та повторіть експорт."); }
         catch (IOException e) { Console.WriteLine($"Не вдалося записати CSV: {e.Message}. Перевірте, чи файл не відкритий в Excel."); }
         catch (ArgumentException) { Console.WriteLine("Некоректний шлях до файлу."); }
         catch (NotSupportedException) { Console.WriteLine("Формат шляху не підтримується."); }
@@ -1834,7 +1848,7 @@ class Program
         reason = "";
         if (!TryStoredId(fields[0], out int id)) { reason = "некоректний ID"; return false; }
         if (!TryNormalizeText(fields[1], 20, false, out string article)) { reason = "некоректний артикул"; return false; }
-        if (!TryNormalizeText(fields[2], 60, true, out string name)) { reason = "некоректна назва"; return false; }
+        if (!TryNormalizeText(fields[2], 60, true, out string name, true)) { reason = "некоректна назва"; return false; }
         if (!TryStoredId(fields[3], out int categoryId) || FindCategoryIndex(categoryId) < 0)
         { reason = "невідома категорія"; return false; }
         if (!TryStoredDouble(fields[4], 0.01, 1000000, out double price)) { reason = "некоректна ціна"; return false; }
@@ -1865,9 +1879,76 @@ class Program
         return true;
     }
 
+    // Окремий метод обробки рядків: зручно перевіряти тестами без консолі введення.
+    static void ImportCsvRows(string[] lines, bool replace, out int read, out int accepted,
+        out int rejected, out int overflow)
+    {
+        // У режимі заміни працюємо з новими масивами. Старі не чіпаємо,
+        // доки не переконаємося, що хоча б один запис придатний.
+        int[] oldIds = ids;
+        string[] oldArticles = articles, oldNames = names, oldStocks = stocks;
+        int[] oldCategoryIds = categoryIds, oldRatings = ratings;
+        double[] oldPrices = prices, oldDiscounts = discounts;
+        bool[] oldInStock = inStock;
+        int oldCount = count, oldNextId = nextId;
+        bool oldDirty = storeDirty;
+        if (replace)
+        {
+            ids = new int[Capacity]; articles = new string[Capacity]; names = new string[Capacity];
+            categoryIds = new int[Capacity]; prices = new double[Capacity]; discounts = new double[Capacity];
+            stocks = new string[Capacity]; ratings = new int[Capacity]; inStock = new bool[Capacity];
+            count = 0;
+            nextId = 1;
+        }
+
+        read = accepted = rejected = overflow = 0;
+        for (int i = 0; i < lines.Length; i++)
+        {
+            string line = lines[i];
+            if (i == 0 && (line.Trim() == CsvHeader ||
+                (TrySplitCsvLine(line, out string[] header) &&
+                 (string.Equals(header[0].Trim(), "ID", StringComparison.OrdinalIgnoreCase) ||
+                  string.Equals(header[0].Trim(), "Номер", StringComparison.OrdinalIgnoreCase)))))
+                continue;
+            read++;
+            if (!TrySplitCsvLine(line, out string[] fields))
+            {
+                Console.WriteLine($"Рядок {i + 1}: неправильна кількість полів або лапки.");
+                rejected++;
+                continue;
+            }
+            if (replace && TryStoredId(fields[0], out int id) && FindIndexById(ids, count, id) >= 0)
+            {
+                rejected++;
+                Console.WriteLine($"Рядок {i + 1}: дублікат ID у режимі заміни.");
+                continue;
+            }
+            if (TryImportProduct(fields, out string reason)) accepted++;
+            else
+            {
+                rejected++;
+                if (reason == "сховище заповнене") overflow++;
+                Console.WriteLine($"Рядок {i + 1}: {reason}.");
+            }
+        }
+        if (replace && accepted == 0)
+        {
+            ids = oldIds; articles = oldArticles; names = oldNames; categoryIds = oldCategoryIds;
+            prices = oldPrices; discounts = oldDiscounts; stocks = oldStocks; ratings = oldRatings;
+            inStock = oldInStock; count = oldCount; nextId = oldNextId; storeDirty = oldDirty;
+            Console.WriteLine("Не прийнято жодного запису. Попереднє сховище збережено.");
+        }
+    }
+
     static void ImportCsv()
     {
         if (!EnsureAuthenticated(true)) return;
+        Console.WriteLine("1 - Додати товари до наявних");
+        Console.WriteLine("2 - Замінити всі товари прочитаними");
+        Console.WriteLine("0 - Скасувати");
+        int mode = ReadInt("Режим: ", 0, 2);
+        if (mode == 0) return;
+        if (mode == 2 && !ReadYesNo("Замінити поточні товари (так/ні)? ")) return;
         string defaultPath = Path.Combine(DataDirectory(), "records.csv");
         Console.Write($"Шлях до CSV (Enter — {defaultPath}): ");
         string entered = (Console.ReadLine() ?? "").Trim();
@@ -1875,25 +1956,15 @@ class Program
         try
         {
             string[] lines = File.ReadAllLines(path, new UTF8Encoding(false, true));
-            int accepted = 0, rejected = 0, read = 0;
-            for (int i = 0; i < lines.Length; i++)
-            {
-                if (i == 0 && lines[i].Trim() == CsvHeader) continue;
-                read++;
-                if (!TrySplitCsvLine(lines[i], out string[] fields))
-                {
-                    Console.WriteLine($"Рядок {i + 1}: неправильна кількість полів або лапки.");
-                    rejected++;
-                    continue;
-                }
-                if (TryImportProduct(fields, out string reason)) accepted++;
-                else { rejected++; Console.WriteLine($"Рядок {i + 1}: {reason}."); }
-            }
+            ImportCsvRows(lines, mode == 2, out int read, out int accepted, out int rejected, out int overflow);
             Console.WriteLine($"Прочитано записів: {read}. Прийнято: {accepted}. Відкинуто: {rejected}.");
+            Console.WriteLine($"З них поза межами місткості ({Capacity}): {overflow}.");
         }
         catch (FileNotFoundException) { Console.WriteLine("Файл CSV не знайдено."); }
         catch (DirectoryNotFoundException) { Console.WriteLine("Папку не знайдено."); }
         catch (UnauthorizedAccessException) { Console.WriteLine("Немає прав на читання CSV."); }
+        catch (IOException e) when ((e.HResult & 0xFFFF) == 32 || (e.HResult & 0xFFFF) == 33)
+        { Console.WriteLine("CSV зайнятий іншою програмою. Закрийте файл та повторіть імпорт."); }
         catch (IOException e) { Console.WriteLine($"Не вдалося прочитати CSV: {e.Message}"); }
         catch (DecoderFallbackException) { Console.WriteLine("Некоректне кодування UTF-8."); }
         catch (ArgumentException) { Console.WriteLine("Некоректний шлях до файлу."); }
