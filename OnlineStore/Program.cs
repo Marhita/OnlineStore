@@ -1747,9 +1747,11 @@ class Program
     {
         if (!EnsureAuthenticated(true)) return;
         Console.WriteLine("1 - Експорт CSV");
+        Console.WriteLine("2 - Імпорт CSV (додати товари)");
         Console.WriteLine("0 - Назад");
-        int choice = ReadInt("Ваш вибір: ", 0, 1);
+        int choice = ReadInt("Ваш вибір: ", 0, 2);
         if (choice == 1) ExportCsv();
+        if (choice == 2) ImportCsv();
     }
 
     static void ExportCsv()
@@ -1783,6 +1785,117 @@ class Program
         catch (DirectoryNotFoundException) { Console.WriteLine("Папку не знайдено."); }
         catch (UnauthorizedAccessException) { Console.WriteLine("Немає прав на запис у файл."); }
         catch (IOException e) { Console.WriteLine($"Не вдалося записати CSV: {e.Message}. Перевірте, чи файл не відкритий в Excel."); }
+        catch (ArgumentException) { Console.WriteLine("Некоректний шлях до файлу."); }
+        catch (NotSupportedException) { Console.WriteLine("Формат шляху не підтримується."); }
+    }
+
+    // Розбір одного CSV-рядка: роздільники в лапках та подвоєні лапки.
+    static bool TrySplitCsvLine(string line, out string[] fields)
+    {
+        fields = new string[9];
+        int index = 0;
+        bool quoted = false, closed = false;
+        StringBuilder field = new StringBuilder();
+        for (int i = 0; i < line.Length; i++)
+        {
+            char c = line[i];
+            if (quoted)
+            {
+                if (c != '"') field.Append(c);
+                else if (i + 1 < line.Length && line[i + 1] == '"')
+                {
+                    field.Append('"');
+                    i++;
+                }
+                else { quoted = false; closed = true; }
+            }
+            else if (c == CsvSeparator[0])
+            {
+                if (index >= fields.Length - 1) return false;
+                fields[index++] = field.ToString();
+                field.Clear();
+                closed = false;
+            }
+            else if (closed) return false;
+            else if (c == '"')
+            {
+                if (field.Length != 0) return false;
+                quoted = true;
+            }
+            else field.Append(c);
+        }
+        if (quoted || index != fields.Length - 1) return false;
+        fields[index] = field.ToString();
+        return true;
+    }
+
+    static bool TryImportProduct(string[] fields, out string reason)
+    {
+        reason = "";
+        if (!TryStoredId(fields[0], out int id)) { reason = "некоректний ID"; return false; }
+        if (!TryNormalizeText(fields[1], 20, false, out string article)) { reason = "некоректний артикул"; return false; }
+        if (!TryNormalizeText(fields[2], 60, true, out string name)) { reason = "некоректна назва"; return false; }
+        if (!TryStoredId(fields[3], out int categoryId) || FindCategoryIndex(categoryId) < 0)
+        { reason = "невідома категорія"; return false; }
+        if (!TryStoredDouble(fields[4], 0.01, 1000000, out double price)) { reason = "некоректна ціна"; return false; }
+        if (!TryStoredDouble(fields[5], 0, 100, out double discount)) { reason = "некоректна знижка"; return false; }
+        if (!int.TryParse(fields[6], NumberStyles.None, CultureInfo.InvariantCulture, out int stock) || stock < 0 || stock > 100000)
+        { reason = "некоректний залишок"; return false; }
+        if (!int.TryParse(fields[7], NumberStyles.None, CultureInfo.InvariantCulture, out int rating) || rating < 1 || rating > 5)
+        { reason = "некоректний рейтинг"; return false; }
+        if (!TryStoredFlag(fields[8], out bool available) || available != (stock > 0))
+        { reason = "некоректна наявність"; return false; }
+        if (ArticleExists(article)) { reason = "дублікат артикула"; return false; }
+        if (count >= Capacity) { reason = "сховище заповнене"; return false; }
+        // Під час додавання зберігаємо ID, якщо він вільний, інакше видаємо новий.
+        if (FindIndexById(ids, count, id) >= 0) id = nextId;
+        if (id >= int.MaxValue - 1) { reason = "вичерпано доступні ID"; return false; }
+        ids[count] = id;
+        articles[count] = article;
+        names[count] = name;
+        categoryIds[count] = categoryId;
+        prices[count] = price;
+        discounts[count] = discount;
+        stocks[count] = stock.ToString(CultureInfo.InvariantCulture);
+        ratings[count] = rating;
+        inStock[count] = available;
+        count++;
+        if (id >= nextId) nextId = id + 1;
+        storeDirty = true;
+        return true;
+    }
+
+    static void ImportCsv()
+    {
+        if (!EnsureAuthenticated(true)) return;
+        string defaultPath = Path.Combine(DataDirectory(), "records.csv");
+        Console.Write($"Шлях до CSV (Enter — {defaultPath}): ");
+        string entered = (Console.ReadLine() ?? "").Trim();
+        string path = entered.Length == 0 ? defaultPath : entered;
+        try
+        {
+            string[] lines = File.ReadAllLines(path, new UTF8Encoding(false, true));
+            int accepted = 0, rejected = 0, read = 0;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (i == 0 && lines[i].Trim() == CsvHeader) continue;
+                read++;
+                if (!TrySplitCsvLine(lines[i], out string[] fields))
+                {
+                    Console.WriteLine($"Рядок {i + 1}: неправильна кількість полів або лапки.");
+                    rejected++;
+                    continue;
+                }
+                if (TryImportProduct(fields, out string reason)) accepted++;
+                else { rejected++; Console.WriteLine($"Рядок {i + 1}: {reason}."); }
+            }
+            Console.WriteLine($"Прочитано записів: {read}. Прийнято: {accepted}. Відкинуто: {rejected}.");
+        }
+        catch (FileNotFoundException) { Console.WriteLine("Файл CSV не знайдено."); }
+        catch (DirectoryNotFoundException) { Console.WriteLine("Папку не знайдено."); }
+        catch (UnauthorizedAccessException) { Console.WriteLine("Немає прав на читання CSV."); }
+        catch (IOException e) { Console.WriteLine($"Не вдалося прочитати CSV: {e.Message}"); }
+        catch (DecoderFallbackException) { Console.WriteLine("Некоректне кодування UTF-8."); }
         catch (ArgumentException) { Console.WriteLine("Некоректний шлях до файлу."); }
         catch (NotSupportedException) { Console.WriteLine("Формат шляху не підтримується."); }
     }
