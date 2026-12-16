@@ -1439,8 +1439,11 @@ class Program
     }
 
     // Дані поза репозиторієм, щоб не публікувати облікові записи в Git.
+    static string? testDataDirectory;
+
     static string DataDirectory()
     {
+        if (testDataDirectory != null) return testDataDirectory;
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "OnlineStore", "data");
     }
@@ -2018,8 +2021,71 @@ class Program
         Check("Зведена таблиця", Math.Abs(grid[0, 0] - 270) < 0.001 && skipped == 0, ref passed, ref total);
         if (count == 1) RemoveProductAt(0);
         Check("Видалення єдиного запису", count == 0 && ids[0] == 0 && nextId == 2, ref passed, ref total);
+        RunBoundaryTests(ref passed, ref total);
         Console.WriteLine($"Успішно: {passed}/{total}");
         Environment.ExitCode = passed == total ? 0 : 1;
+    }
+
+    static string[] TestProductFields(int id, string article, string name, int stock = 2)
+    {
+        return new string[] { id.ToString(CultureInfo.InvariantCulture), article, name,
+            "1", "100", "10", stock.ToString(CultureInfo.InvariantCulture), "5", stock > 0 ? "1" : "0" };
+    }
+
+    static void RunBoundaryTests(ref int passed, ref int total)
+    {
+        Check("Нульовий ID", !TryStoredId("0", out _), ref passed, ref total);
+        Check("Завеликий ID", !TryStoredId("2147483647", out _), ref passed, ref total);
+        Check("Від'ємна ціна", !TryStoredDouble("-1", 0.01, 1000000, out _), ref passed, ref total);
+        Check("Нескінченна ціна", !TryStoredDouble("Infinity", 0.01, 1000000, out _), ref passed, ref total);
+        Check("Знижка понад 100%", !TryStoredDouble("101", 0, 100, out _), ref passed, ref total);
+        Check("Нульова кількість", CalculateCost(100, 0, 10) == 0, ref passed, ref total);
+        Check("Логін: мінімальна довжина", TryNormalizeLogin("abc", out _) && !TryNormalizeLogin("ab", out _), ref passed, ref total);
+        Check("Логін: максимальна довжина", TryNormalizeLogin(new string('a', 20), out _) && !TryNormalizeLogin(new string('a', 21), out _), ref passed, ref total);
+        Check("Невидимий символ у логіні", !TryNormalizeLogin("ab\u200Bcd", out _), ref passed, ref total);
+        Check("CSV: зайве поле", !TrySplitCsvLine("1;2;3;4;5;6;7;8;9;10", out _), ref passed, ref total);
+        string[] bad = TestProductFields(1, "BAD", "Товар");
+        bad[7] = "6";
+        Check("CSV: рейтинг поза межами", !TryImportProduct(bad, out _) && count == 0, ref passed, ref total);
+        bad = TestProductFields(1, "BAD", "Товар", 0);
+        bad[8] = "1";
+        Check("CSV: суперечлива наявність", !TryImportProduct(bad, out _) && count == 0, ref passed, ref total);
+        bad = TestProductFields(1, "BAD", "Товар");
+        bad[3] = "999";
+        Check("CSV: відсутня категорія", !TryImportProduct(bad, out _) && count == 0, ref passed, ref total);
+        bool allAdded = true;
+        for (int i = 0; i < Capacity; i++)
+            if (!TryImportProduct(TestProductFields(i + 1, $"T-{i+1}", $"Товар {i+1}"), out _)) allAdded = false;
+        Check("Заповнення 100 товарів", allAdded && count == Capacity, ref passed, ref total);
+        Check("Відмова у 101-му товарі", !TryImportProduct(TestProductFields(101, "T-101", "Товар 101"), out _) && count == Capacity, ref passed, ref total);
+        if (count > 0) RemoveProductAt(0);
+        Check("Видалення першого: зсув усіх полів", count == Capacity - 1 && ids[0] == 2 && articles[0] == "T-2" && names[0] == "Товар 2" && stocks[0] == "2" && ratings[0] == 5 && prices[0] == 100 && discounts[0] == 10 && categoryIds[0] == 1 && inStock[0], ref passed, ref total);
+        if (count > 0) RemoveProductAt(count - 1);
+        Check("Видалення останнього", count == Capacity - 2 && ids[count] == 0 && articles[count] == "" && !inStock[count], ref passed, ref total);
+        int before = count;
+        int oldFirst = ids[0];
+        ImportCsvRows(new string[] { CsvHeader, "битий рядок" }, true, out int read, out int accepted, out int rejected, out _);
+        Check("Невдалий імпорт заміни не стирає дані", read == 1 && accepted == 0 && rejected == 1 && count == before && ids[0] == oldFirst, ref passed, ref total);
+        ImportCsvRows(new string[] { CsvHeader, "1;NEW;Новий товар;1;50;10;2;4;1" }, true, out read, out accepted, out rejected, out _);
+        Check("Успішний імпорт заміни", read == 1 && accepted == 1 && rejected == 0 && count == 1 && articles[0] == "NEW", ref passed, ref total);
+        string folder = Path.Combine(Path.GetTempPath(), "OnlineStore-tests-" + Guid.NewGuid().ToString("N"));
+        testDataDirectory = folder;
+        try
+        {
+            bool saved = TrySaveData();
+            Check("Збереження трьох файлів", saved && File.Exists(Path.Combine(folder, "records.txt")) && File.Exists(Path.Combine(folder, "users.txt")) && File.Exists(Path.Combine(folder, "categories.txt")), ref passed, ref total);
+            if (count > 0) RemoveProductAt(0);
+            bool loaded = TryLoadData();
+            Check("Відновлення товару після читання", loaded && count == 1 && articles[0] == "NEW" && prices[0] == 50 && stocks[0] == "2", ref passed, ref total);
+            Check("Відновлення категорій і адміністратора", loaded && catCount == 4 && userCount == 1 && FindUserByLogin("admin") == 0, ref passed, ref total);
+            File.WriteAllText(Path.Combine(folder, "records.txt"), "пошкоджений рядок", Encoding.UTF8);
+            Check("Пошкоджений файл не змінює сховище", !TryLoadData() && count == 1 && articles[0] == "NEW", ref passed, ref total);
+        }
+        finally
+        {
+            testDataDirectory = null;
+            if (Directory.Exists(folder)) Directory.Delete(folder, true);
+        }
     }
 
     static void Check(string name, bool condition, ref int passed, ref int total)
